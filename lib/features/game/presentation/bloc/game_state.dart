@@ -1,0 +1,61 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+import '../../../daily_challenge/domain/daily_challenge_pool.dart';
+import '../../domain/entities/board.dart';
+import '../../domain/entities/cell.dart';
+import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/player_state.dart';
+import '../../domain/entities/power_up.dart';
+import '../../domain/entities/run_summary.dart';
+
+part 'game_state.freezed.dart';
+
+enum GameStatus { idle, playing, paused, runOver }
+
+@freezed
+abstract class GameState with _$GameState {
+  const GameState._();
+
+  const factory GameState({
+    @Default(GameStatus.idle) GameStatus status,
+    Board? board,
+    @Default(PlayerState()) PlayerState player,
+    @Default(0) int seed,
+    @Default(false) bool isDailyChallenge,
+    DateTime? runStartTime,
+    RunSummary? lastRunSummary,
+    // Overlay states
+    LootType? pendingLoot,
+    Cell? lastDetonatedCell,
+    @Default(false) bool showMineHitOverlay,
+    @Default(false) bool showZoneTransition,
+    @Default(0) int transitionZone,
+    // Power-up targeting mode
+    PowerUpType? targetingPowerUp,
+    @Default(-1) int targetingSlotIndex,
+    // Continue (rewarded ad)
+    @Default(false) bool canContinue,
+    @Default(0) int continueCount,
+    // Daily challenge goal (null for normal runs)
+    DailyChallengeGoal? dailyChallengeGoal,
+    // Date used for this daily challenge (for consistent retry)
+    DateTime? dailyChallengeDate,
+    // Daily challenge cell limit (0 = unlimited) — kept for backward compat
+    @Default(0) int dailyCellsTarget,
+    // Classic mode — null means normal adventure mode
+    ClassicSize? classicSize,
+  }) = _GameState;
+
+  /// True if playing any classic variant (finite or unlimited).
+  bool get isClassicMode => classicSize != null;
+
+  /// True if playing classic mode with no boosts (all classic variants).
+  bool get isVanillaMode => classicSize != null;
+
+  /// True if playing a finite-board classic game (small/medium/large).
+  bool get isFiniteBoard =>
+      classicSize != null && classicSize != ClassicSize.unlimited;
+
+  /// The classic config for the current game, or null.
+  ClassicConfig? get classicConfig =>
+      classicSize != null ? ClassicConfig.fromSize(classicSize!) : null;
+}

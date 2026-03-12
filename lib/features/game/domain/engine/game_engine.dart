@@ -1,0 +1,1023 @@
+import 'dart:collection';
+import 'dart:math';
+
+import '../entities/cell.dart';
+import '../entities/chunk.dart';
+import '../entities/board.dart';
+import '../entities/player_state.dart';
+import '../entities/power_up.dart';
+import '../entities/biome_config.dart';
+
+class GameEngine {
+  static const int chunkSize = 8;
+
+  // === CHUNK GENERATION ===
+
+  /// Generate a chunk at (chunkX, chunkY) using a deterministic seed.
+  /// Uses seed + chunkX*large_prime + chunkY*another_prime for deterministic per-chunk RNG.
+  /// Steps:
+  /// 1. Create 8x8 grid of cells
+  /// 2. Determine biome zone for each cell based on distance from spawn
+  /// 3. Place mines based on biome mine density
+  /// 4. Handle mine clusters for Zone 3+ (2-3 adjacent mines)
+  /// 5. Handle shadow mines for Zone 5+ (hasMine=true, isShadowMine=true)
+  /// 6. Handle hot cells for Zone 4+ (isHot=true on non-mine cells near mines)
+  /// 7. Place loot on safe cells based on biome loot spawn rates
+  /// 8. Calculate adjacentMines for each cell (shadow mines DON'T count)
+  /// 9. Never place mine on spawn cell (row=0,col=0) or its 8 neighbors
+  static Chunk generateChunk(
+    int chunkX,
+    int chunkY,
+    int seed,
+    int spawnRow,
+    int spawnCol,
+  ) {
+    final (mines, shadowMines, biome, zone) = _generateMineMap(
+      chunkX,
+      chunkY,
+      seed,
+      spawnRow,
+      spawnCol,
+    );
+
+    // Calculate adjacent mines using global neighbor lookup
+    // This correctly handles cells at chunk edges by checking neighboring chunks
+    List<List<int>> adjacent = List.generate(
+      chunkSize,
+      (_) => List.filled(chunkSize, 0),
+    );
+    for (int r = 0; r < chunkSize; r++) {
+      for (int c = 0; c < chunkSize; c++) {
+        int count = 0;
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+        for (int dr = -1; dr <= 1; dr++) {
+          for (int dc = -1; dc <= 1; dc++) {
+            if (dr == 0 && dc == 0) continue;
+            final nr = globalRow + dr;
+            final nc = globalCol + dc;
+            final result = _hasMineAtGlobal(nr, nc, seed, spawnRow, spawnCol);
+            if (result.$1 && !result.$2) {
+              // hasMine && !isShadowMine
+              count++;
+            }
+          }
+        }
+        adjacent[r][c] = count;
+      }
+    }
+
+    // Use a separate RNG for loot/hot placement to keep it deterministic
+    // (must match the original RNG sequence after mine+cluster placement)
+    final chunkSeed = seed + chunkX * 73856093 + chunkY * 19349663;
+    final rng = Random(chunkSeed);
+
+    // Advance the RNG past the mine placement and cluster phases
+    // to keep loot/hot placement deterministic
+    for (int r = 0; r < chunkSize; r++) {
+      for (int c = 0; c < chunkSize; c++) {
+        rng.nextDouble(); // mine density check
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+        if (_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) continue;
+        // If this cell got a mine in the original pass, shadow mine check happened
+        if (mines[r][c] && biome.shadowMineChance > 0) {
+          rng.nextDouble(); // shadow mine check
+        }
+      }
+    }
+    // Advance past cluster phase
+    if (biome.mineClusterChance > 0) {
+      // Re-run the cluster logic with the same RNG to advance it properly
+      final clusterRng = Random(chunkSeed);
+      // Skip mine placement phase
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          clusterRng.nextDouble();
+          final globalRow = chunkX * chunkSize + r;
+          final globalCol = chunkY * chunkSize + c;
+          if (!_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) {
+            // check shadow mine if this was a mine
+            // We need to track which cells got mines in base pass
+          }
+        }
+      }
+      // The cluster phase advances RNG for each mine cell
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          if (mines[r][c]) {
+            rng.nextDouble(); // cluster chance check
+          }
+        }
+      }
+    }
+
+    // Place loot and hot cells, build final cell grid
+    // Use a separate deterministic RNG for loot to avoid RNG sequencing issues
+    final lootRng = Random(chunkSeed ^ 0xDEADBEEF);
+    List<List<Cell>> cells = List.generate(chunkSize, (r) {
+      return List.generate(chunkSize, (c) {
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+
+        LootType? loot;
+        if (!mines[r][c]) {
+          for (final entry in biome.lootSpawnRates.entries) {
+            if (lootRng.nextDouble() < entry.value) {
+              loot = entry.key;
+              break;
+            }
+          }
+        }
+
+        bool isHot = false;
+        if (!mines[r][c] && biome.hotCellChance > 0) {
+          isHot = lootRng.nextDouble() < biome.hotCellChance;
+        }
+
+        return Cell(
+          row: globalRow,
+          col: globalCol,
+          hasMine: mines[r][c],
+          isShadowMine: shadowMines[r][c],
+          adjacentMines: adjacent[r][c],
+          loot: loot,
+          hasShimmer: false,
+          isHot: isHot,
+        );
+      });
+    });
+
+    return Chunk(chunkX: chunkX, chunkY: chunkY, cells: cells, biomeZone: zone);
+  }
+
+  /// Generate just the mine map for a chunk (no cells, no loot).
+  /// Returns (mines, shadowMines, biome, zone).
+  static (List<List<bool>>, List<List<bool>>, BiomeConfig, int)
+  _generateMineMap(
+    int chunkX,
+    int chunkY,
+    int seed,
+    int spawnRow,
+    int spawnCol,
+  ) {
+    final chunkSeed = seed + chunkX * 73856093 + chunkY * 19349663;
+    final rng = Random(chunkSeed);
+
+    final centerRow = chunkX * chunkSize + chunkSize ~/ 2;
+    final centerCol = chunkY * chunkSize + chunkSize ~/ 2;
+    final zone = getZoneForDistance(
+      cellDistanceToSpawn(centerRow, centerCol, spawnRow, spawnCol),
+    );
+    final biome = BiomeConfig.forZone(zone);
+
+    List<List<bool>> mines = List.generate(
+      chunkSize,
+      (_) => List.filled(chunkSize, false),
+    );
+    List<List<bool>> shadowMines = List.generate(
+      chunkSize,
+      (_) => List.filled(chunkSize, false),
+    );
+
+    // Place mines
+    for (int r = 0; r < chunkSize; r++) {
+      for (int c = 0; c < chunkSize; c++) {
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+
+        if (_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) continue;
+
+        if (rng.nextDouble() < biome.mineDensity) {
+          mines[r][c] = true;
+
+          if (biome.shadowMineChance > 0 &&
+              rng.nextDouble() < biome.shadowMineChance) {
+            shadowMines[r][c] = true;
+          }
+        }
+      }
+    }
+
+    // Mine clusters for Zone 3+
+    if (biome.mineClusterChance > 0) {
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          if (mines[r][c] && rng.nextDouble() < biome.mineClusterChance) {
+            final neighbors = _getNeighborPositions(r, c, chunkSize);
+            final shuffled = List.of(neighbors)..shuffle(rng);
+            int toAdd = rng.nextInt(2) + 1;
+            for (final pos in shuffled) {
+              if (toAdd <= 0) break;
+              final gr = chunkX * chunkSize + pos.$1;
+              final gc = chunkY * chunkSize + pos.$2;
+              if (!mines[pos.$1][pos.$2] &&
+                  !_isNearSpawn(gr, gc, spawnRow, spawnCol)) {
+                mines[pos.$1][pos.$2] = true;
+                toAdd--;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return (mines, shadowMines, biome, zone);
+  }
+
+  /// Check if a global position has a mine by generating its chunk's mine map.
+  /// Returns (hasMine, isShadowMine).
+  /// Uses a cache to avoid regenerating the same chunk multiple times.
+  static final Map<String, (List<List<bool>>, List<List<bool>>)> _mineMapCache =
+      {};
+
+  static (bool, bool) _hasMineAtGlobal(
+    int globalRow,
+    int globalCol,
+    int seed,
+    int spawnRow,
+    int spawnCol,
+  ) {
+    final cx = globalRow >= 0
+        ? globalRow ~/ chunkSize
+        : (globalRow - chunkSize + 1) ~/ chunkSize;
+    final cy = globalCol >= 0
+        ? globalCol ~/ chunkSize
+        : (globalCol - chunkSize + 1) ~/ chunkSize;
+    final cacheKey = '$seed,$cx,$cy';
+
+    if (!_mineMapCache.containsKey(cacheKey)) {
+      final (mines, shadowMines, _, _) = _generateMineMap(
+        cx,
+        cy,
+        seed,
+        spawnRow,
+        spawnCol,
+      );
+      _mineMapCache[cacheKey] = (mines, shadowMines);
+      // Keep cache bounded
+      if (_mineMapCache.length > 50) {
+        _mineMapCache.remove(_mineMapCache.keys.first);
+      }
+    }
+
+    final (mines, shadowMines) = _mineMapCache[cacheKey]!;
+    final localR = ((globalRow % chunkSize) + chunkSize) % chunkSize;
+    final localC = ((globalCol % chunkSize) + chunkSize) % chunkSize;
+    return (mines[localR][localC], shadowMines[localR][localC]);
+  }
+
+  static bool _isNearSpawn(int row, int col, int spawnRow, int spawnCol) {
+    return (row - spawnRow).abs() <= 1 && (col - spawnCol).abs() <= 1;
+  }
+
+  static List<(int, int)> _getNeighborPositions(int r, int c, int size) {
+    final neighbors = <(int, int)>[];
+    for (int dr = -1; dr <= 1; dr++) {
+      for (int dc = -1; dc <= 1; dc++) {
+        if (dr == 0 && dc == 0) continue;
+        final nr = r + dr;
+        final nc = c + dc;
+        if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+          neighbors.add((nr, nc));
+        }
+      }
+    }
+    return neighbors;
+  }
+
+  // === ZONE DETECTION ===
+
+  static int cellDistanceToSpawn(int row, int col, int spawnRow, int spawnCol) {
+    // Use Chebyshev distance (max of dx, dy)
+    return max((row - spawnRow).abs(), (col - spawnCol).abs());
+  }
+
+  static int getZoneForDistance(int distance) {
+    if (distance <= 15) return 1;
+    if (distance <= 30) return 2;
+    if (distance <= 50) return 3;
+    if (distance <= 75) return 4;
+    if (distance <= 100) return 5;
+    return 6 + (distance - 101) ~/ 25;
+  }
+
+  /// Returns the zone at the center of the current viewport.
+  /// Uses board's viewport position, zoom, screen dimensions, and cell size.
+  static int getViewportCenterZone(Board board, {double cellSize = 42.0}) {
+    if (board.screenWidth == 0 || board.screenHeight == 0) {
+      // Fallback: use viewport top-left if screen dims unknown
+      final col = (board.viewportX / cellSize).floor();
+      final row = (board.viewportY / cellSize).floor();
+      final dist = cellDistanceToSpawn(row, col, board.spawnRow, board.spawnCol);
+      return max(1, getZoneForDistance(dist));
+    }
+    final centerWorldX = board.viewportX + board.screenWidth / (2 * board.zoomLevel);
+    final centerWorldY = board.viewportY + board.screenHeight / (2 * board.zoomLevel);
+    final col = (centerWorldX / cellSize).floor();
+    final row = (centerWorldY / cellSize).floor();
+    final dist = cellDistanceToSpawn(row, col, board.spawnRow, board.spawnCol);
+    return max(1, getZoneForDistance(dist));
+  }
+
+  // === CELL OPERATIONS ===
+
+  /// Get a cell from the board. If the chunk isn't generated yet, generate it.
+  static (Board, Cell) getCell(Board board, int row, int col, int seed) {
+    final chunkX = row >= 0
+        ? row ~/ chunkSize
+        : (row - chunkSize + 1) ~/ chunkSize;
+    final chunkY = col >= 0
+        ? col ~/ chunkSize
+        : (col - chunkSize + 1) ~/ chunkSize;
+    final key = '$chunkX,$chunkY';
+
+    Board updatedBoard = board;
+    if (!board.chunks.containsKey(key)) {
+      final chunk = generateChunk(
+        chunkX,
+        chunkY,
+        seed,
+        board.spawnRow,
+        board.spawnCol,
+      );
+      updatedBoard = board.copyWith(chunks: {...board.chunks, key: chunk});
+    }
+
+    final chunk = updatedBoard.chunks[key]!;
+    final localR = ((row % chunkSize) + chunkSize) % chunkSize;
+    final localC = ((col % chunkSize) + chunkSize) % chunkSize;
+    return (updatedBoard, chunk.cells[localR][localC]);
+  }
+
+  /// Update a cell on the board
+  static Board updateCell(Board board, Cell cell) {
+    final chunkX = cell.row >= 0
+        ? cell.row ~/ chunkSize
+        : (cell.row - chunkSize + 1) ~/ chunkSize;
+    final chunkY = cell.col >= 0
+        ? cell.col ~/ chunkSize
+        : (cell.col - chunkSize + 1) ~/ chunkSize;
+    final key = '$chunkX,$chunkY';
+    final chunk = board.chunks[key];
+    if (chunk == null) return board;
+
+    final localR = ((cell.row % chunkSize) + chunkSize) % chunkSize;
+    final localC = ((cell.col % chunkSize) + chunkSize) % chunkSize;
+
+    final newCells = [
+      for (final row in chunk.cells) [...row],
+    ];
+    newCells[localR][localC] = cell;
+
+    return board.copyWith(
+      chunks: {
+        ...board.chunks,
+        key: chunk.copyWith(cells: newCells),
+      },
+    );
+  }
+
+  /// Recalculate adjacentMines for a cell and its 8 neighbors.
+  /// Used after removing a mine (e.g. first-click safety).
+  static Board _recalcAdjacentAround(Board board, int row, int col, int seed) {
+    var b = board;
+    for (int dr = -1; dr <= 1; dr++) {
+      for (int dc = -1; dc <= 1; dc++) {
+        final nr = row + dr;
+        final nc = col + dc;
+        final (b2, cell) = getCell(b, nr, nc, seed);
+        b = b2;
+        // Count mines around (nr, nc)
+        int count = 0;
+        for (int ddr = -1; ddr <= 1; ddr++) {
+          for (int ddc = -1; ddc <= 1; ddc++) {
+            if (ddr == 0 && ddc == 0) continue;
+            final (b3, neighbor) = getCell(b, nr + ddr, nc + ddc, seed);
+            b = b3;
+            if (neighbor.hasMine && !neighbor.isShadowMine) count++;
+          }
+        }
+        if (cell.adjacentMines != count) {
+          b = updateCell(b, cell.copyWith(adjacentMines: count));
+        }
+      }
+    }
+    return b;
+  }
+
+  // === REVEAL LOGIC ===
+
+  /// Reveal a cell. Returns updated board, player state, and list of newly revealed cells.
+  /// If the cell has 0 adjacent mines, cascade reveal.
+  /// If the cell has a mine, handle mine hit.
+  /// If the cell has loot, mark for pickup.
+  static (Board, PlayerState, List<Cell>, LootType?) revealCell(
+    Board board,
+    PlayerState player,
+    int row,
+    int col,
+    int seed,
+  ) {
+    var (updatedBoard, cell) = getCell(board, row, col, seed);
+
+    if (cell.state != CellState.unrevealed) {
+      return (updatedBoard, player, [], null);
+    }
+
+    // Mine hit
+    if (cell.hasMine) {
+      // First reveal is always safe — relocate the mine
+      if (player.cellsRevealed == 0) {
+        cell = cell.copyWith(hasMine: false, isShadowMine: false);
+        updatedBoard = updateCell(updatedBoard, cell);
+        // Recalculate adjacent counts for this cell and its neighbors
+        updatedBoard = _recalcAdjacentAround(updatedBoard, row, col, seed);
+        // Re-fetch the cell after recalculation
+        final (recalcBoard, recalcCell) = getCell(updatedBoard, row, col, seed);
+        updatedBoard = recalcBoard;
+        cell = recalcCell;
+      } else {
+        final detonatedCell = cell.copyWith(state: CellState.detonated);
+        updatedBoard = updateCell(updatedBoard, detonatedCell);
+
+        int newHp = player.hp;
+        bool shieldAbsorbed = false;
+
+        if (player.shieldActive) {
+          shieldAbsorbed = true;
+        } else {
+          newHp = player.hp - 1;
+        }
+
+        final newPlayer = player.copyWith(
+          hp: newHp,
+          streak: 0,
+          minesHit: player.minesHit + 1,
+          shieldActive: shieldAbsorbed ? false : player.shieldActive,
+        );
+
+        return (updatedBoard, newPlayer, [detonatedCell], null);
+      }
+    }
+
+    // Safe cell
+    final revealedCell = cell.copyWith(
+      state: CellState.revealed,
+      hasShimmer: false,
+    );
+    updatedBoard = updateCell(updatedBoard, revealedCell);
+
+    List<Cell> revealedCells = [revealedCell];
+    LootType? pickedLoot = cell.loot;
+
+    // Cascade if 0 adjacent mines
+    if (cell.adjacentMines == 0 && !cell.isHot) {
+      final (cascadeBoard, cascadeCells) = cascadeReveal(
+        updatedBoard,
+        row,
+        col,
+        seed,
+      );
+      updatedBoard = cascadeBoard;
+      revealedCells.addAll(cascadeCells);
+    }
+
+    // Calculate score using the viewport center zone as multiplier
+    final cellDistance = cellDistanceToSpawn(
+      row,
+      col,
+      board.spawnRow,
+      board.spawnCol,
+    );
+    final cellZone = getZoneForDistance(cellDistance);
+    final viewportZone = getViewportCenterZone(updatedBoard);
+    final newStreak = player.streak + 1;
+    final score = calculateRevealScore(
+      cell,
+      revealedCells.length - 1,
+      newStreak,
+      viewportZone,
+      player.doubleScoreRemaining > 0,
+    );
+
+    int doubleScoreRemaining = player.doubleScoreRemaining;
+    if (doubleScoreRemaining > 0) doubleScoreRemaining--;
+
+    int lootCollected = player.lootCollected;
+    if (pickedLoot != null) lootCollected++;
+
+    final deepestZone = cellZone > player.deepestZone ? cellZone : player.deepestZone;
+    final longestStreak = newStreak > player.longestStreak
+        ? newStreak
+        : player.longestStreak;
+
+    final newPlayer = player.copyWith(
+      score: player.score + score,
+      streak: newStreak,
+      longestStreak: longestStreak,
+      deepestZone: deepestZone,
+      cellsRevealed: player.cellsRevealed + revealedCells.length,
+      lootCollected: lootCollected,
+      doubleScoreRemaining: doubleScoreRemaining,
+    );
+
+    return (updatedBoard, newPlayer, revealedCells, pickedLoot);
+  }
+
+  /// Flood-fill reveal for cells with 0 adjacent mines
+  static (Board, List<Cell>) cascadeReveal(
+    Board board,
+    int startRow,
+    int startCol,
+    int seed,
+  ) {
+    List<Cell> revealed = [];
+    Set<String> visited = {'$startRow,$startCol'};
+    final queue = Queue<(int, int)>();
+
+    // Add neighbors of the starting cell
+    for (int dr = -1; dr <= 1; dr++) {
+      for (int dc = -1; dc <= 1; dc++) {
+        if (dr == 0 && dc == 0) continue;
+        queue.add((startRow + dr, startCol + dc));
+      }
+    }
+
+    Board updatedBoard = board;
+
+    while (queue.isNotEmpty) {
+      final (row, col) = queue.removeFirst();
+      final key = '$row,$col';
+      if (visited.contains(key)) continue;
+      visited.add(key);
+
+      var (newBoard, cell) = getCell(updatedBoard, row, col, seed);
+      updatedBoard = newBoard;
+
+      if (cell.state != CellState.unrevealed || cell.hasMine || cell.isHot) {
+        continue;
+      }
+
+      final revealedCell = cell.copyWith(
+        state: CellState.revealed,
+        hasShimmer: false,
+      );
+      updatedBoard = updateCell(updatedBoard, revealedCell);
+      revealed.add(revealedCell);
+
+      if (cell.adjacentMines == 0) {
+        for (int dr = -1; dr <= 1; dr++) {
+          for (int dc = -1; dc <= 1; dc++) {
+            if (dr == 0 && dc == 0) continue;
+            final nr = row + dr;
+            final nc = col + dc;
+            if (!visited.contains('$nr,$nc')) {
+              queue.add((nr, nc));
+            }
+          }
+        }
+      }
+    }
+
+    return (updatedBoard, revealed);
+  }
+
+  // === CHORD REVEAL ===
+
+  /// Chord reveal: when a revealed numbered cell is tapped and the number of
+  /// adjacent flags matches adjacentMines, reveal all unrevealed unflagged neighbors.
+  /// Returns the same tuple as revealCell. Empty list if chord conditions not met.
+  static (Board, PlayerState, List<Cell>, LootType?) chordReveal(
+    Board board,
+    PlayerState player,
+    int row,
+    int col,
+    int seed,
+  ) {
+    var (updatedBoard, cell) = getCell(board, row, col, seed);
+
+    // Only works on revealed cells with a number
+    if (cell.state != CellState.revealed || cell.adjacentMines == 0) {
+      return (updatedBoard, player, [], null);
+    }
+
+    // Count adjacent flags
+    int flagCount = 0;
+    List<(int, int)> unrevealedNeighbors = [];
+
+    for (int dr = -1; dr <= 1; dr++) {
+      for (int dc = -1; dc <= 1; dc++) {
+        if (dr == 0 && dc == 0) continue;
+        final nr = row + dr;
+        final nc = col + dc;
+        var (newBoard, neighbor) = getCell(updatedBoard, nr, nc, seed);
+        updatedBoard = newBoard;
+
+        if (neighbor.state == CellState.flagged ||
+            neighbor.state == CellState.detonated) {
+          flagCount++;
+        } else if (neighbor.state == CellState.unrevealed) {
+          unrevealedNeighbors.add((nr, nc));
+        }
+      }
+    }
+
+    // Chord condition: flags must match the number
+    if (flagCount != cell.adjacentMines || unrevealedNeighbors.isEmpty) {
+      return (updatedBoard, player, [], null);
+    }
+
+    // Reveal all unrevealed unflagged neighbors
+    List<Cell> allRevealed = [];
+    PlayerState currentPlayer = player;
+    LootType? firstLoot;
+
+    for (final (nr, nc) in unrevealedNeighbors) {
+      final (newBoard, newPlayer, revealed, loot) = revealCell(
+        updatedBoard,
+        currentPlayer,
+        nr,
+        nc,
+        seed,
+      );
+      updatedBoard = newBoard;
+      currentPlayer = newPlayer;
+      allRevealed.addAll(revealed);
+      firstLoot ??= loot;
+    }
+
+    return (updatedBoard, currentPlayer, allRevealed, firstLoot);
+  }
+
+  // === FLAG LOGIC ===
+
+  static (Board, PlayerState) toggleFlag(
+    Board board,
+    PlayerState player,
+    int row,
+    int col,
+    int seed,
+  ) {
+    var (updatedBoard, cell) = getCell(board, row, col, seed);
+
+    if (cell.state == CellState.revealed || cell.state == CellState.detonated) {
+      return (updatedBoard, player);
+    }
+
+    if (cell.state == CellState.flagged) {
+      final unflagged = cell.copyWith(state: CellState.unrevealed);
+      return (
+        updateCell(updatedBoard, unflagged),
+        player.copyWith(flagsPlaced: player.flagsPlaced - 1),
+      );
+    }
+
+    final flagged = cell.copyWith(state: CellState.flagged);
+    int correctFlags = player.correctFlags;
+    if (cell.hasMine) correctFlags++;
+
+    return (
+      updateCell(updatedBoard, flagged),
+      player.copyWith(
+        flagsPlaced: player.flagsPlaced + 1,
+        correctFlags: correctFlags,
+      ),
+    );
+  }
+
+  // === POWER-UPS ===
+
+  static (Board, PlayerState, List<Cell>) applyScannerPowerUp(
+    Board board,
+    PlayerState player,
+    int centerRow,
+    int centerCol,
+    int seed,
+  ) {
+    List<Cell> affectedCells = [];
+    Board updatedBoard = board;
+
+    for (int dr = -1; dr <= 1; dr++) {
+      for (int dc = -1; dc <= 1; dc++) {
+        final r = centerRow + dr;
+        final c = centerCol + dc;
+        var (newBoard, cell) = getCell(updatedBoard, r, c, seed);
+        updatedBoard = newBoard;
+
+        if (cell.state != CellState.unrevealed) continue;
+
+        if (cell.hasMine) {
+          final flagged = cell.copyWith(state: CellState.flagged);
+          updatedBoard = updateCell(updatedBoard, flagged);
+          affectedCells.add(flagged);
+        } else {
+          final revealed = cell.copyWith(
+            state: CellState.revealed,
+            hasShimmer: false,
+          );
+          updatedBoard = updateCell(updatedBoard, revealed);
+          affectedCells.add(revealed);
+        }
+      }
+    }
+
+    // Remove used power-up
+    final newPowerUps = _removeUsedPowerUp(
+      player.powerUps,
+      PowerUpType.scanner,
+    );
+
+    return (
+      updatedBoard,
+      player.copyWith(
+        powerUps: newPowerUps,
+        cellsRevealed:
+            player.cellsRevealed +
+            affectedCells.where((c) => c.state == CellState.revealed).length,
+      ),
+      affectedCells,
+    );
+  }
+
+  static (Board, PlayerState, List<Cell>) applyMagnetPowerUp(
+    Board board,
+    PlayerState player,
+    int centerRow,
+    int centerCol,
+    int seed,
+  ) {
+    List<Cell> shimmerCells = [];
+    Board updatedBoard = board;
+
+    for (int dr = -3; dr <= 3; dr++) {
+      for (int dc = -3; dc <= 3; dc++) {
+        final r = centerRow + dr;
+        final c = centerCol + dc;
+        var (newBoard, cell) = getCell(updatedBoard, r, c, seed);
+        updatedBoard = newBoard;
+
+        if (cell.loot != null && cell.state == CellState.unrevealed) {
+          final shimmer = cell.copyWith(hasShimmer: true);
+          updatedBoard = updateCell(updatedBoard, shimmer);
+          shimmerCells.add(shimmer);
+        }
+      }
+    }
+
+    final newPowerUps = _removeUsedPowerUp(player.powerUps, PowerUpType.magnet);
+    return (updatedBoard, player.copyWith(powerUps: newPowerUps), shimmerCells);
+  }
+
+  static PlayerState applyMedkit(PlayerState player) {
+    if (player.hp >= player.maxHp) return player;
+    final newPowerUps = _removeUsedPowerUp(player.powerUps, PowerUpType.medkit);
+    return player.copyWith(hp: player.hp + 1, powerUps: newPowerUps);
+  }
+
+  static PlayerState activateShield(PlayerState player) {
+    final newPowerUps = _removeUsedPowerUp(player.powerUps, PowerUpType.shield);
+    return player.copyWith(shieldActive: true, powerUps: newPowerUps);
+  }
+
+  static PlayerState activateDoubleScore(PlayerState player) {
+    final newPowerUps = _removeUsedPowerUp(
+      player.powerUps,
+      PowerUpType.doubleScore,
+    );
+    return player.copyWith(doubleScoreRemaining: 15, powerUps: newPowerUps);
+  }
+
+  static List<PowerUp> _removeUsedPowerUp(
+    List<PowerUp> powerUps,
+    PowerUpType type,
+  ) {
+    final index = powerUps.indexWhere((p) => p.type == type);
+    if (index == -1) return powerUps;
+    final pu = powerUps[index];
+    if (pu.uses <= 1) {
+      return [...powerUps]..removeAt(index);
+    }
+    return [
+      for (int i = 0; i < powerUps.length; i++)
+        if (i == index) pu.copyWith(uses: pu.uses - 1) else powerUps[i],
+    ];
+  }
+
+  /// Add loot to player inventory (max 3 slots, 4 if premium)
+  static PlayerState addLootToInventory(
+    PlayerState player,
+    LootType loot, {
+    int maxSlots = 3,
+  }) {
+    if (loot == LootType.scoreGem) {
+      // Score gem gives instant +100 (affected by multipliers)
+      final bonus = player.doubleScoreRemaining > 0 ? 200 : 100;
+      return player.copyWith(score: player.score + bonus);
+    }
+
+    final powerUpType = switch (loot) {
+      LootType.scanner => PowerUpType.scanner,
+      LootType.shield => PowerUpType.shield,
+      LootType.medkit => PowerUpType.medkit,
+      LootType.magnet => PowerUpType.magnet,
+      LootType.doubleScore => PowerUpType.doubleScore,
+      LootType.scoreGem => throw StateError('handled above'),
+    };
+
+    final newPowerUp = PowerUp(type: powerUpType);
+
+    if (player.powerUps.length >= maxSlots) {
+      // Override the oldest (first) boost
+      return player.copyWith(
+        powerUps: [
+          ...player.powerUps.sublist(1),
+          newPowerUp,
+        ],
+      );
+    }
+
+    return player.copyWith(
+      powerUps: [
+        ...player.powerUps,
+        newPowerUp,
+      ],
+    );
+  }
+
+  // === SCORING ===
+
+  static int calculateRevealScore(
+    Cell cell,
+    int cascadeCount,
+    int streak,
+    int zone,
+    bool doubleScoreActive,
+  ) {
+    int base = 10;
+    base += cell.adjacentMines * 5;
+    base += cascadeCount * 3;
+
+    // Streak multiplier: x(1 + floor(streak/5) * 0.5)
+    final streakMultiplier = 1.0 + (streak ~/ 5) * 0.5;
+
+    int score = (base * streakMultiplier * zone).round();
+
+    if (doubleScoreActive) score *= 2;
+
+    return score;
+  }
+
+  // === BOARD INITIALIZATION ===
+
+  static Board createBoard(int seed) {
+    // Clear mine map cache for the new game
+    _mineMapCache.clear();
+
+    const spawnRow = 0;
+    const spawnCol = 0;
+
+    Board board = const Board(
+      chunks: {},
+      spawnRow: spawnRow,
+      spawnCol: spawnCol,
+    );
+
+    // Pre-generate chunks around spawn
+    for (int cx = -1; cx <= 1; cx++) {
+      for (int cy = -1; cy <= 1; cy++) {
+        final chunk = generateChunk(cx, cy, seed, spawnRow, spawnCol);
+        board = board.copyWith(chunks: {...board.chunks, '$cx,$cy': chunk});
+      }
+    }
+
+    return board;
+  }
+
+  /// Create a finite classic board with an exact number of mines.
+  /// The board spans rows [0..rows-1] and cols [0..cols-1].
+  /// Mines are placed randomly (avoiding the center safe zone).
+  static Board createClassicBoard(int seed, int rows, int cols, int mineCount) {
+    _mineMapCache.clear();
+
+    final spawnRow = rows ~/ 2;
+    final spawnCol = cols ~/ 2;
+    final rng = Random(seed);
+
+    // Build list of all valid positions (excluding 3x3 safe zone around spawn)
+    final candidates = <(int, int)>[];
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) {
+        if (!_isNearSpawn(r, c, spawnRow, spawnCol)) {
+          candidates.add((r, c));
+        }
+      }
+    }
+    candidates.shuffle(rng);
+
+    // Place exactly mineCount mines
+    final mineSet = <String>{};
+    final effectiveMineCount = mineCount.clamp(0, candidates.length);
+    for (int i = 0; i < effectiveMineCount; i++) {
+      final (r, c) = candidates[i];
+      mineSet.add('$r,$c');
+    }
+
+    // Calculate adjacent mine counts for every cell
+    Map<String, int> adjacentMap = {};
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) {
+        int count = 0;
+        for (int dr = -1; dr <= 1; dr++) {
+          for (int dc = -1; dc <= 1; dc++) {
+            if (dr == 0 && dc == 0) continue;
+            final nr = r + dr;
+            final nc = c + dc;
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+              if (mineSet.contains('$nr,$nc')) count++;
+            }
+          }
+        }
+        adjacentMap['$r,$c'] = count;
+      }
+    }
+
+    // Build chunks covering the board
+    Board board = Board(
+      chunks: const {},
+      spawnRow: spawnRow,
+      spawnCol: spawnCol,
+      boardRows: rows,
+      boardCols: cols,
+    );
+
+    // Determine required chunk range
+    final minChunkX = 0;
+    final minChunkY = 0;
+    final maxChunkX = (rows - 1) ~/ chunkSize;
+    final maxChunkY = (cols - 1) ~/ chunkSize;
+
+    for (int cx = minChunkX; cx <= maxChunkX; cx++) {
+      for (int cy = minChunkY; cy <= maxChunkY; cy++) {
+        final cells = List.generate(chunkSize, (r) {
+          return List.generate(chunkSize, (c) {
+            final globalRow = cx * chunkSize + r;
+            final globalCol = cy * chunkSize + c;
+
+            // Out-of-bounds cells are inert (won't be shown)
+            if (globalRow >= rows || globalCol >= cols) {
+              return Cell(row: globalRow, col: globalCol);
+            }
+
+            final key = '$globalRow,$globalCol';
+            return Cell(
+              row: globalRow,
+              col: globalCol,
+              hasMine: mineSet.contains(key),
+              adjacentMines: adjacentMap[key] ?? 0,
+            );
+          });
+        });
+
+        final chunk = Chunk(chunkX: cx, chunkY: cy, cells: cells, biomeZone: 1);
+        board = board.copyWith(chunks: {...board.chunks, '$cx,$cy': chunk});
+      }
+    }
+
+    return board;
+  }
+
+  /// Check if a cell is within the finite board bounds.
+  /// Returns true if the board is infinite (boardRows == 0).
+  static bool isInBounds(Board board, int row, int col) {
+    if (board.boardRows == 0 && board.boardCols == 0) return true;
+    return row >= 0 && row < board.boardRows && col >= 0 && col < board.boardCols;
+  }
+
+  /// Generate a daily seed from a date
+  static int dailySeed(DateTime date) {
+    return date.year * 10000 + date.month * 100 + date.day;
+  }
+
+  /// Get visible cell coordinates for current viewport
+  static List<(int, int)> getVisibleCellCoords(
+    Board board,
+    double screenWidth,
+    double screenHeight,
+    double cellSize,
+  ) {
+    final cellsWide = (screenWidth / (cellSize * board.zoomLevel)).ceil() + 2;
+    final cellsTall = (screenHeight / (cellSize * board.zoomLevel)).ceil() + 2;
+
+    final startRow = (board.viewportY / cellSize).floor() - 1;
+    final startCol = (board.viewportX / cellSize).floor() - 1;
+
+    List<(int, int)> coords = [];
+    for (int r = startRow; r < startRow + cellsTall; r++) {
+      for (int c = startCol; c < startCol + cellsWide; c++) {
+        coords.add((r, c));
+      }
+    }
+    return coords;
+  }
+}

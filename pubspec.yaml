@@ -1,0 +1,76 @@
+name: mine_crawler
+description: "Mine Crawler"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State Management & DI
+  flutter_bloc: ^9.1.1
+  get_it: ^9.2.1
+  injectable: ^2.5.0
+  freezed_annotation: ^3.0.0
+
+  # Navigation
+  auto_route: ^11.1.0
+
+  # UI
+  google_fonts: ^8.0.2
+  flutter_animate: ^4.5.2
+
+  # Storage
+  hive_flutter: ^1.1.0
+
+  # Utilities
+  intl: ^0.20.2
+  uuid: ^4.5.3
+  path_provider: ^2.1.5
+  package_info_plus: ^9.0.0
+  url_launcher: ^6.3.1
+  share_plus: ^10.1.4
+  in_app_review: ^2.0.10
+  json_annotation: ^4.9.0
+
+  # Firebase
+  firebase_core: any
+  firebase_analytics: any
+  firebase_auth: any
+  cloud_firestore: any
+
+  # Ads
+  google_mobile_ads: ^7.0.0
+
+  # IAP / Subscription
+  purchases_flutter: ^9.13.1
+
+  # Sound
+  audioplayers: ^6.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+  # Code Generation
+  build_runner: ^2.4.14
+  freezed: ^3.0.0
+  json_serializable: ^6.9.4
+  injectable_generator: ^2.7.0
+  auto_route_generator: ^10.5.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/audio/
+    - assets/icon/
+
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/icon/icon.png"

@@ -1,0 +1,840 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:injectable/injectable.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/services/rate_app_service.dart';
+import '../../../../core/services/sound_service.dart';
+import '../../../achievements/data/datasources/achievements_local_datasource.dart';
+import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
+import '../../../daily_challenge/domain/daily_challenge_pool.dart';
+import '../../../leaderboard/domain/entities/leaderboard_entry.dart'
+    as lb;
+import '../../../leaderboard/domain/repositories/leaderboard_repository.dart';
+import '../../../statistics/data/datasources/statistics_local_datasource.dart';
+import '../../data/datasources/game_save_datasource.dart';
+import '../../domain/engine/game_engine.dart';
+import '../../domain/entities/board.dart';
+import '../../domain/entities/cell.dart';
+import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/player_state.dart';
+import '../../domain/entities/power_up.dart';
+import '../../domain/entities/run_summary.dart';
+import 'game_event.dart';
+import 'game_state.dart';
+
+@injectable
+class GameBloc extends Bloc<GameEvent, GameState> {
+  final SoundService _soundService;
+  final StatisticsLocalDataSource _statsSource;
+  final AchievementsLocalDataSource _achievementsSource;
+  final DailyChallengeLocalDataSource _dailyChallengeSource;
+  final GameSaveDataSource _gameSaveSource;
+  final LeaderboardRepository _leaderboardRepository;
+  final AuthRepository _authRepository;
+  Timer? _mineHitTimer;
+  Timer? _zoneTransitionTimer;
+
+  GameBloc(
+    this._soundService,
+    this._statsSource,
+    this._achievementsSource,
+    this._dailyChallengeSource,
+    this._gameSaveSource,
+    this._leaderboardRepository,
+    this._authRepository,
+  ) : super(const GameState()) {
+    on<StartRun>(_onStartRun);
+    on<StartDailyChallenge>(_onStartDailyChallenge);
+    on<ResumeSavedGame>(_onResumeSavedGame);
+    on<RevealCell>(_onRevealCell);
+    on<ChordReveal>(_onChordReveal);
+    on<ToggleFlag>(_onToggleFlag);
+    on<PanViewport>(_onPanViewport);
+    on<ZoomViewport>(_onZoomViewport);
+    on<SetViewport>(_onSetViewport);
+    on<ActivatePowerUp>(_onActivatePowerUp);
+    on<UsePowerUpOnCell>(_onUsePowerUpOnCell);
+    on<DismissLootPopup>(_onDismissLootPopup);
+    on<CollectLoot>(_onCollectLoot);
+    on<ContinuePlaying>(_onContinuePlaying);
+    on<PauseGame>(_onPause);
+    on<ResumeGame>(_onResume);
+    on<RetryRun>(_onRetry);
+    on<QuitRun>(_onQuitRun);
+    on<DismissMineHitOverlay>(_onDismissMineHit);
+    on<DismissZoneTransition>(_onDismissZoneTransition);
+    on<SaveGame>(_onSaveGame);
+  }
+
+  @override
+  Future<void> close() {
+    _mineHitTimer?.cancel();
+    _zoneTransitionTimer?.cancel();
+    return super.close();
+  }
+
+  // ─── START / RESUME ───────────────────────────────────────────
+
+  void _onStartRun(StartRun event, Emitter<GameState> emit) {
+    final seed = event.seed ?? Random().nextInt(999999999);
+    final classicSize = event.classicSize;
+
+    final Board board;
+    final PlayerState player;
+
+    if (classicSize != null && classicSize != ClassicSize.unlimited) {
+      // Finite classic board
+      final config = ClassicConfig.fromSize(classicSize);
+      board = GameEngine.createClassicBoard(
+        seed,
+        config.rows,
+        config.cols,
+        config.mineCount,
+      );
+      player = PlayerState(hp: config.lives, maxHp: config.lives);
+    } else {
+      // Normal adventure or unlimited classic
+      board = GameEngine.createBoard(seed);
+      player = const PlayerState();
+    }
+
+    _soundService.play(GameSound.buttonTap);
+    _soundService.playBiomeAmbient(1);
+    _statsSource.recordRunPlayed();
+    _gameSaveSource.deleteSave();
+
+    emit(
+      GameState(
+        status: GameStatus.playing,
+        board: board,
+        player: player,
+        seed: seed,
+        runStartTime: DateTime.now(),
+        canContinue: classicSize == null,
+        classicSize: classicSize,
+      ),
+    );
+  }
+
+  void _onStartDailyChallenge(
+    StartDailyChallenge event,
+    Emitter<GameState> emit,
+  ) {
+    // Block replay if today's challenge is already completed
+    // (unless infinite daily mode is enabled in dev options)
+    final infiniteDaily = kDebugMode &&
+        Hive.box(AppConstants.hiveSettingsBox)
+                .get('dev_infinite_daily', defaultValue: false)
+            as bool;
+    if (!infiniteDaily && _dailyChallengeSource.hasCompletedToday()) return;
+
+    final date = event.date;
+    final seed = infiniteDaily
+        ? DateTime.now().millisecondsSinceEpoch
+        : GameEngine.dailySeed(date);
+    final board = GameEngine.createBoard(seed);
+    final goal = infiniteDaily
+        ? dailyChallengePool[seed % dailyChallengePool.length]
+        : getTodayChallenge(date);
+
+    _statsSource.recordRunPlayed();
+
+    emit(
+      GameState(
+        status: GameStatus.playing,
+        board: board,
+        player: const PlayerState(),
+        seed: seed,
+        isDailyChallenge: true,
+        dailyChallengeGoal: goal,
+        dailyChallengeDate: date,
+        dailyCellsTarget: goal.target,
+        runStartTime: DateTime.now(),
+        canContinue: true,
+      ),
+    );
+  }
+
+  void _onResumeSavedGame(ResumeSavedGame event, Emitter<GameState> emit) {
+    final save = _gameSaveSource.loadGame();
+    if (save == null) {
+      add(StartRun());
+      return;
+    }
+
+    _soundService.playBiomeAmbient(save.player.deepestZone);
+
+    // For saved daily challenges, derive the date from the seed to stay consistent
+    final dailyDate = save.isDailyChallenge ? DateTime.now() : null;
+    final goal = save.isDailyChallenge && dailyDate != null
+        ? getTodayChallenge(dailyDate)
+        : null;
+
+    emit(
+      GameState(
+        status: GameStatus.playing,
+        board: save.board,
+        player: save.player,
+        seed: save.seed,
+        isDailyChallenge: save.isDailyChallenge,
+        dailyChallengeGoal: goal,
+        dailyChallengeDate: dailyDate,
+        dailyCellsTarget: goal?.target ?? 0,
+        runStartTime: save.runStartTime,
+        canContinue: save.canContinue,
+        continueCount: save.continueCount,
+      ),
+    );
+
+    _gameSaveSource.deleteSave();
+  }
+
+  // ─── REVEAL LOGIC ─────────────────────────────────────────────
+
+  void _onRevealCell(RevealCell event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.playing || state.board == null) return;
+
+    if (state.targetingPowerUp != null) {
+      add(UsePowerUpOnCell(row: event.row, col: event.col));
+      return;
+    }
+
+    // Prevent revealing cells outside finite board bounds
+    if (!GameEngine.isInBounds(state.board!, event.row, event.col)) return;
+
+    // Prevent revealing cells far from explored area (infinite mode only)
+    if (!_isCellReachable(event.row, event.col)) return;
+
+    final (
+      newBoard,
+      newPlayer,
+      revealedCells,
+      pickedLoot,
+    ) = GameEngine.revealCell(
+      state.board!,
+      state.player,
+      event.row,
+      event.col,
+      state.seed,
+    );
+
+    if (revealedCells.isEmpty) return;
+
+    final wasDetonation = revealedCells.any(
+      (c) => c.state == CellState.detonated,
+    );
+
+    if (wasDetonation) {
+      _handleDetonation(newBoard, newPlayer, revealedCells, emit);
+      return;
+    }
+
+    _emitSafeReveal(newBoard, newPlayer, revealedCells, pickedLoot, emit);
+  }
+
+  void _onChordReveal(ChordReveal event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.playing || state.board == null) return;
+
+    final (
+      newBoard,
+      newPlayer,
+      revealedCells,
+      pickedLoot,
+    ) = GameEngine.chordReveal(
+      state.board!,
+      state.player,
+      event.row,
+      event.col,
+      state.seed,
+    );
+
+    if (revealedCells.isEmpty) return;
+
+    final wasDetonation = revealedCells.any(
+      (c) => c.state == CellState.detonated,
+    );
+
+    if (wasDetonation) {
+      _handleDetonation(newBoard, newPlayer, revealedCells, emit);
+      return;
+    }
+
+    _emitSafeReveal(newBoard, newPlayer, revealedCells, pickedLoot, emit);
+  }
+
+  /// Shared safe-reveal handling for both revealCell and chordReveal
+  void _emitSafeReveal(
+    dynamic newBoard,
+    PlayerState newPlayer,
+    List<Cell> revealedCells,
+    LootType? pickedLoot,
+    Emitter<GameState> emit,
+  ) {
+    if (revealedCells.length > 1) {
+      _soundService.play(GameSound.cascadeReveal);
+    } else {
+      _soundService.play(GameSound.cellReveal);
+    }
+
+    if (newPlayer.streak > 0 && newPlayer.streak % 5 == 0) {
+      _soundService.play(GameSound.streakMilestone);
+    }
+
+    final oldZone = state.player.deepestZone;
+    final newZone = newPlayer.deepestZone;
+    bool zoneTransition = newZone > oldZone && !state.isFiniteBoard;
+
+    GameState newState = state.copyWith(board: newBoard, player: newPlayer);
+
+    if (zoneTransition) {
+      _soundService.play(GameSound.zoneEnter);
+      _soundService.playBiomeAmbient(newZone);
+      newState = newState.copyWith(
+        showZoneTransition: true,
+        transitionZone: newZone,
+      );
+      _zoneTransitionTimer?.cancel();
+      _zoneTransitionTimer = Timer(const Duration(seconds: 2), () {
+        if (!isClosed) add(const DismissZoneTransition());
+      });
+    }
+
+    if (pickedLoot != null && !state.isVanillaMode) {
+      _soundService.play(GameSound.lootPickup);
+      newState = newState.copyWith(pendingLoot: pickedLoot);
+    }
+
+    // Check daily challenge completion
+    if (_isDailyChallengeComplete(newPlayer)) {
+      final summary = _createRunSummary(newPlayer, isCompleted: true);
+      _recordRunEnd(summary, newPlayer);
+      _gameSaveSource.deleteSave();
+      emit(
+        newState.copyWith(status: GameStatus.runOver, lastRunSummary: summary),
+      );
+      return;
+    }
+
+    // Check classic finite board win condition
+    if (_isClassicBoardCleared(newPlayer)) {
+      final summary = _createRunSummary(newPlayer, isCompleted: true);
+      _recordRunEnd(summary, newPlayer);
+      _gameSaveSource.deleteSave();
+      emit(
+        newState.copyWith(status: GameStatus.runOver, lastRunSummary: summary),
+      );
+      return;
+    }
+
+    emit(newState);
+  }
+
+  /// Shared detonation handling
+  void _handleDetonation(
+    dynamic newBoard,
+    PlayerState newPlayer,
+    List<Cell> revealedCells,
+    Emitter<GameState> emit,
+  ) {
+    _soundService.play(GameSound.mineExplosion);
+
+    final detonatedCell = revealedCells.firstWhere(
+      (c) => c.state == CellState.detonated,
+      orElse: () => revealedCells.first,
+    );
+
+    if (newPlayer.hp <= 0) {
+      _soundService.play(GameSound.runOver);
+      final summary = _createRunSummary(newPlayer);
+      _recordRunEnd(summary, newPlayer);
+      _gameSaveSource.deleteSave();
+      emit(
+        state.copyWith(
+          status: GameStatus.runOver,
+          board: newBoard,
+          player: newPlayer,
+          lastDetonatedCell: detonatedCell,
+          showMineHitOverlay: true,
+          lastRunSummary: summary,
+        ),
+      );
+      return;
+    }
+
+    // Mine hit but alive
+    emit(
+      state.copyWith(
+        board: newBoard,
+        player: newPlayer,
+        lastDetonatedCell: detonatedCell,
+        showMineHitOverlay: true,
+      ),
+    );
+
+    _mineHitTimer?.cancel();
+    _mineHitTimer = Timer(const Duration(milliseconds: 800), () {
+      if (!isClosed) add(const DismissMineHitOverlay());
+    });
+  }
+
+  // ─── OVERLAY DISMISSALS ───────────────────────────────────────
+
+  void _onDismissMineHit(DismissMineHitOverlay event, Emitter<GameState> emit) {
+    if (state.showMineHitOverlay) {
+      emit(state.copyWith(showMineHitOverlay: false, lastDetonatedCell: null));
+    }
+  }
+
+  void _onDismissZoneTransition(
+    DismissZoneTransition event,
+    Emitter<GameState> emit,
+  ) {
+    if (state.showZoneTransition) {
+      emit(state.copyWith(showZoneTransition: false));
+    }
+  }
+
+  // ─── FLAG / PAN / ZOOM ────────────────────────────────────────
+
+  void _onToggleFlag(ToggleFlag event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.playing || state.board == null) return;
+
+    // Prevent flagging cells outside finite board bounds
+    if (!GameEngine.isInBounds(state.board!, event.row, event.col)) return;
+
+    // Prevent flagging cells far from explored area
+    if (!_isCellReachable(event.row, event.col)) return;
+
+    final (newBoard, newPlayer) = GameEngine.toggleFlag(
+      state.board!,
+      state.player,
+      event.row,
+      event.col,
+      state.seed,
+    );
+
+    _soundService.play(GameSound.flagPlace);
+
+    // Check daily challenge completion (for correctFlags goals)
+    if (_isDailyChallengeComplete(newPlayer)) {
+      final summary = _createRunSummary(newPlayer, isCompleted: true);
+      _recordRunEnd(summary, newPlayer);
+      _gameSaveSource.deleteSave();
+      emit(
+        state.copyWith(
+          board: newBoard,
+          player: newPlayer,
+          status: GameStatus.runOver,
+          lastRunSummary: summary,
+        ),
+      );
+      return;
+    }
+
+    emit(state.copyWith(board: newBoard, player: newPlayer));
+  }
+
+  void _onPanViewport(PanViewport event, Emitter<GameState> emit) {
+    if (state.board == null) return;
+    emit(
+      state.copyWith(
+        board: state.board!.copyWith(
+          viewportX: state.board!.viewportX + event.dx,
+          viewportY: state.board!.viewportY + event.dy,
+        ),
+      ),
+    );
+  }
+
+  void _onZoomViewport(ZoomViewport event, Emitter<GameState> emit) {
+    if (state.board == null) return;
+    final newZoom = (state.board!.zoomLevel + event.zoomDelta).clamp(0.5, 2.0);
+    emit(state.copyWith(board: state.board!.copyWith(zoomLevel: newZoom)));
+  }
+
+  void _onSetViewport(SetViewport event, Emitter<GameState> emit) {
+    if (state.board == null) return;
+    emit(
+      state.copyWith(
+        board: state.board!.copyWith(
+          viewportX: event.viewportX,
+          viewportY: event.viewportY,
+          zoomLevel: event.zoomLevel.clamp(0.5, 2.0),
+          screenWidth: event.screenWidth > 0
+              ? event.screenWidth
+              : state.board!.screenWidth,
+          screenHeight: event.screenHeight > 0
+              ? event.screenHeight
+              : state.board!.screenHeight,
+        ),
+      ),
+    );
+  }
+
+  // ─── POWER-UPS ────────────────────────────────────────────────
+
+  void _onActivatePowerUp(ActivatePowerUp event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.playing) return;
+    final powerUps = state.player.powerUps;
+    if (event.slotIndex >= powerUps.length) return;
+
+    final powerUp = powerUps[event.slotIndex];
+
+    switch (powerUp.type) {
+      case PowerUpType.medkit:
+        _soundService.play(GameSound.medkitHeal);
+        emit(state.copyWith(player: GameEngine.applyMedkit(state.player)));
+        return;
+      case PowerUpType.shield:
+        _soundService.play(GameSound.powerUpActivate);
+        emit(state.copyWith(player: GameEngine.activateShield(state.player)));
+        return;
+      case PowerUpType.doubleScore:
+        _soundService.play(GameSound.powerUpActivate);
+        emit(
+          state.copyWith(player: GameEngine.activateDoubleScore(state.player)),
+        );
+        return;
+      case PowerUpType.scanner:
+      case PowerUpType.magnet:
+        _soundService.play(GameSound.powerUpActivate);
+        emit(
+          state.copyWith(
+            targetingPowerUp: powerUp.type,
+            targetingSlotIndex: event.slotIndex,
+          ),
+        );
+        return;
+    }
+  }
+
+  void _onUsePowerUpOnCell(UsePowerUpOnCell event, Emitter<GameState> emit) {
+    if (state.board == null || state.targetingPowerUp == null) return;
+
+    switch (state.targetingPowerUp!) {
+      case PowerUpType.scanner:
+        _soundService.play(GameSound.scannerSweep);
+        final (newBoard, newPlayer, _) = GameEngine.applyScannerPowerUp(
+          state.board!,
+          state.player,
+          event.row,
+          event.col,
+          state.seed,
+        );
+        emit(
+          state.copyWith(
+            board: newBoard,
+            player: newPlayer,
+            targetingPowerUp: null,
+            targetingSlotIndex: -1,
+          ),
+        );
+      case PowerUpType.magnet:
+        _soundService.play(GameSound.magnetPulse);
+        final (newBoard, newPlayer, _) = GameEngine.applyMagnetPowerUp(
+          state.board!,
+          state.player,
+          event.row,
+          event.col,
+          state.seed,
+        );
+        emit(
+          state.copyWith(
+            board: newBoard,
+            player: newPlayer,
+            targetingPowerUp: null,
+            targetingSlotIndex: -1,
+          ),
+        );
+      default:
+        emit(state.copyWith(targetingPowerUp: null, targetingSlotIndex: -1));
+    }
+  }
+
+  // ─── LOOT ─────────────────────────────────────────────────────
+
+  void _onDismissLootPopup(DismissLootPopup event, Emitter<GameState> emit) {
+    emit(state.copyWith(pendingLoot: null));
+  }
+
+  void _onCollectLoot(CollectLoot event, Emitter<GameState> emit) {
+    if (state.pendingLoot == null) return;
+    final newPlayer = GameEngine.addLootToInventory(
+      state.player,
+      state.pendingLoot!,
+    );
+    emit(state.copyWith(player: newPlayer, pendingLoot: null));
+  }
+
+  // ─── CONTINUE / PAUSE / RESUME / RETRY / QUIT ────────────────
+
+  void _onContinuePlaying(ContinuePlaying event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.runOver) return;
+    emit(
+      state.copyWith(
+        status: GameStatus.playing,
+        player: state.player.copyWith(hp: 1),
+        canContinue: false,
+        continueCount: state.continueCount + 1,
+        lastRunSummary: null,
+        showMineHitOverlay: false,
+      ),
+    );
+  }
+
+  void _onPause(PauseGame event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.playing) return;
+    emit(state.copyWith(status: GameStatus.paused));
+  }
+
+  void _onResume(ResumeGame event, Emitter<GameState> emit) {
+    if (state.status != GameStatus.paused) return;
+    emit(state.copyWith(status: GameStatus.playing));
+  }
+
+  void _onRetry(RetryRun event, Emitter<GameState> emit) {
+    _mineHitTimer?.cancel();
+    _zoneTransitionTimer?.cancel();
+    _gameSaveSource.deleteSave();
+
+    if (state.isDailyChallenge && state.dailyChallengeDate != null) {
+      // Restart with the same date so seed and goal stay consistent
+      add(StartDailyChallenge(date: state.dailyChallengeDate!));
+    } else {
+      add(StartRun(classicSize: state.classicSize));
+    }
+  }
+
+  void _onQuitRun(QuitRun event, Emitter<GameState> emit) {
+    _mineHitTimer?.cancel();
+    _zoneTransitionTimer?.cancel();
+    _soundService.stopAmbient();
+
+    // Auto-save if game is still in progress
+    if ((state.status == GameStatus.playing ||
+            state.status == GameStatus.paused) &&
+        state.board != null) {
+      _gameSaveSource.saveGame(
+        seed: state.seed,
+        isDailyChallenge: state.isDailyChallenge,
+        runStartTime: state.runStartTime ?? DateTime.now(),
+        canContinue: state.canContinue,
+        continueCount: state.continueCount,
+        player: state.player,
+        board: state.board!,
+      );
+    }
+
+    emit(const GameState());
+  }
+
+  // ─── SAVE GAME ────────────────────────────────────────────────
+
+  Future<void> _onSaveGame(SaveGame event, Emitter<GameState> emit) async {
+    if (state.board == null ||
+        state.status == GameStatus.idle ||
+        state.status == GameStatus.runOver) {
+      return;
+    }
+
+    await _gameSaveSource.saveGame(
+      seed: state.seed,
+      isDailyChallenge: state.isDailyChallenge,
+      runStartTime: state.runStartTime ?? DateTime.now(),
+      canContinue: state.canContinue,
+      continueCount: state.continueCount,
+      player: state.player,
+      board: state.board!,
+    );
+  }
+
+  // ─── HELPERS ──────────────────────────────────────────────────
+
+  /// Check if a cell is reachable — the cell's zone must be unlocked.
+  /// Zone 1 is always unlocked; the next zone beyond deepestZone is also
+  /// allowed so the player can always push into the next biome.
+  bool _isCellReachable(int row, int col) {
+    // Finite boards don't use zone-gating
+    if (state.isFiniteBoard) return true;
+
+    final board = state.board!;
+    final distance = GameEngine.cellDistanceToSpawn(
+      row,
+      col,
+      board.spawnRow,
+      board.spawnCol,
+    );
+    final cellZone = GameEngine.getZoneForDistance(distance);
+    return cellZone <= state.player.deepestZone + 1;
+  }
+
+  /// Check if all safe cells on a finite classic board have been revealed.
+  bool _isClassicBoardCleared(PlayerState player) {
+    if (!state.isFiniteBoard) return false;
+    final config = state.classicConfig!;
+    return player.cellsRevealed >= config.safeCellCount;
+  }
+
+  bool _isDailyChallengeComplete(PlayerState player) {
+    if (!state.isDailyChallenge) return false;
+    final goal = state.dailyChallengeGoal;
+    if (goal == null) {
+      // Fallback for legacy: use cell target
+      return state.dailyCellsTarget > 0 &&
+          player.cellsRevealed >= state.dailyCellsTarget;
+    }
+    return goal.isComplete(_dailyChallengeProgress(player));
+  }
+
+  /// Get the current progress value for the active daily challenge goal.
+  int _dailyChallengeProgress(PlayerState player) {
+    final goal = state.dailyChallengeGoal;
+    if (goal == null) return player.cellsRevealed;
+    return switch (goal.type) {
+      DailyChallengeType.revealCells => player.cellsRevealed,
+      DailyChallengeType.reachScore => player.score,
+      DailyChallengeType.achieveStreak => player.longestStreak,
+      DailyChallengeType.reachZone => player.deepestZone,
+      DailyChallengeType.correctFlags => player.correctFlags,
+    };
+  }
+
+  RunSummary _createRunSummary(PlayerState player, {bool isCompleted = false}) {
+    final duration = state.runStartTime != null
+        ? DateTime.now().difference(state.runStartTime!)
+        : Duration.zero;
+
+    final currentBest = _statsSource.getStats().highestScore;
+    final isNewBest = player.score > currentBest;
+
+    return RunSummary(
+      finalScore: player.score,
+      cellsRevealed: player.cellsRevealed,
+      minesHit: player.minesHit,
+      longestStreak: player.longestStreak,
+      deepestZone: player.deepestZone,
+      lootCollected: player.lootCollected,
+      runDuration: duration,
+      timestamp: DateTime.now(),
+      seed: state.seed,
+      isNewBest: isNewBest,
+      isDailyChallenge: state.isDailyChallenge,
+      isCompleted: isCompleted,
+      classicSize: state.classicSize,
+    );
+  }
+
+  /// Record stats and achievements at the end of a run.
+  void _recordRunEnd(RunSummary summary, PlayerState player) {
+    _statsSource.recordRunCompleted(
+      score: summary.finalScore,
+      cellsRevealed: summary.cellsRevealed,
+      minesHit: summary.minesHit,
+      longestStreak: summary.longestStreak,
+      deepestZone: summary.deepestZone,
+      lootCollected: summary.lootCollected,
+      duration: summary.runDuration.inSeconds,
+    );
+
+    if (summary.isDailyChallenge) {
+      _dailyChallengeSource.recordAttempt(
+        summary.finalScore,
+        completed: summary.isCompleted,
+      );
+
+      // Prompt for app review after a completed daily challenge
+      if (summary.isCompleted) {
+        RateAppService.instance.maybeRequestReview(
+          currentStreak: _dailyChallengeSource.getCurrentStreak(),
+        );
+      }
+    }
+
+    // Submit score to leaderboard (endless + classic only, not daily)
+    if (!summary.isDailyChallenge && summary.finalScore > 0) {
+      _submitToLeaderboard(summary);
+    }
+
+    _updateAchievements(summary);
+  }
+
+  /// Submit score to Firestore leaderboard (fire-and-forget).
+  void _submitToLeaderboard(RunSummary summary) {
+    final user = _authRepository.getCurrentUser();
+    if (user == null) return;
+
+    final mode = summary.classicSize != null ? 'classic' : 'endless';
+    final classicSizeName = summary.classicSize?.name;
+
+    final entry = lb.LeaderboardEntry(
+      uid: user.uid,
+      username: user.username,
+      score: summary.finalScore,
+      mode: mode,
+      classicSize: classicSizeName,
+      timestamp: summary.timestamp,
+    );
+
+    _leaderboardRepository.submitScore(entry).catchError((e) {
+      debugPrint('Leaderboard submit failed: $e');
+    });
+  }
+
+  void _updateAchievements(RunSummary summary) {
+    final stats = _statsSource.getStats();
+
+    // Progression
+    _achievementsSource.updateProgress('first_crawl', 1);
+    if (summary.deepestZone >= 2) {
+      _achievementsSource.updateProgress('reach_dustlands', 1);
+    }
+    if (summary.deepestZone >= 3) {
+      _achievementsSource.updateProgress('reach_crystal_caves', 1);
+    }
+    if (summary.deepestZone >= 5) {
+      _achievementsSource.updateProgress('reach_the_abyss', 1);
+    }
+
+    // Skill
+    _achievementsSource.updateProgress(
+      'streak_10',
+      summary.longestStreak.toDouble(),
+    );
+    _achievementsSource.updateProgress(
+      'streak_25',
+      summary.longestStreak.toDouble(),
+    );
+    _achievementsSource.updateProgress(
+      'streak_50',
+      summary.longestStreak.toDouble(),
+    );
+    if (summary.deepestZone >= 2 && summary.minesHit == 0) {
+      _achievementsSource.updateProgress('no_damage_zone2', 1);
+    }
+
+    // Collection (cumulative)
+    _achievementsSource.updateProgress(
+      'collect_50_loot',
+      stats.totalLootCollected.toDouble(),
+    );
+    _achievementsSource.updateProgress(
+      'reveal_1000_cells',
+      stats.totalCellsRevealed.toDouble(),
+    );
+
+    // Daily streak
+    if (summary.isDailyChallenge) {
+      final streak = _dailyChallengeSource.getCurrentStreak().toDouble();
+      _achievementsSource.updateProgress('daily_3_day', streak);
+      _achievementsSource.updateProgress('daily_7_day', streak);
+      _achievementsSource.updateProgress('daily_30_day', streak);
+    }
+  }
+}

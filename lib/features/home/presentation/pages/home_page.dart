@@ -1,0 +1,751 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import '../../../../app/di.dart';
+import '../../../../app/router.gr.dart';
+import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/animated_button.dart';
+import '../../../../core/widgets/glass_card.dart';
+import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
+import '../../../daily_challenge/domain/daily_challenge_pool.dart';
+import '../../../game/data/datasources/game_save_datasource.dart';
+import '../../../game/domain/entities/classic_config.dart';
+import '../../../onboarding/data/datasources/onboarding_local_datasource.dart';
+import '../../../statistics/data/datasources/statistics_local_datasource.dart';
+import '../../../statistics/domain/entities/game_stats.dart';
+
+@RoutePage()
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
+  GameStats _stats = const GameStats();
+  bool _hasSavedGame = false;
+  bool _dailyCompleted = false;
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..repeat(reverse: true);
+    _pulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+    _loadData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  void _loadData() {
+    try {
+      final statsSource = getIt<StatisticsLocalDataSource>();
+      final saveSource = getIt<GameSaveDataSource>();
+      final dailySource = getIt<DailyChallengeLocalDataSource>();
+      setState(() {
+        _stats = statsSource.getStats();
+        _hasSavedGame = saveSource.hasSavedGame();
+        _dailyCompleted = dailySource.hasCompletedToday();
+      });
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            children: [
+              const SizedBox(height: 32),
+              _buildHero(),
+              const SizedBox(height: 36),
+              _buildPlayButton(),
+              if (_hasSavedGame) ...[
+                const SizedBox(height: 12),
+                _buildResumeButton(),
+              ],
+              const SizedBox(height: 28),
+              _buildDailyChallengeCard(),
+              const SizedBox(height: 20),
+              _buildLeaderboardButton(),
+              const SizedBox(height: 12),
+              _buildStatCards(),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHero() {
+    return AnimatedBuilder(
+      animation: _pulseAnimation,
+      builder: (context, _) {
+        final glowRadius = 20.0 + _pulseAnimation.value * 16.0;
+        final glowAlpha = (40 + (_pulseAnimation.value * 30)).toInt();
+
+        return Column(
+          children: [
+            // Glowing bug icon
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    AppColors.primary.withAlpha(50),
+                    AppColors.primary.withAlpha(10),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.3, 0.7, 1.0],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withAlpha(glowAlpha),
+                    blurRadius: glowRadius,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.primary.withAlpha(25),
+                    border: Border.all(
+                      color: AppColors.primary.withAlpha(80),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.bug_report_rounded,
+                    color: AppColors.primary,
+                    size: 28,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            // Title
+            Text(
+              'MINE CRAWLER',
+              style: context.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+                letterSpacing: 3,
+                fontSize: 24,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'How deep can you crawl?',
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
+                fontStyle: FontStyle.italic,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _startGame({ClassicSize? classicSize}) async {
+    final onboarding = getIt<OnboardingLocalDataSource>();
+    if (!onboarding.hasCompletedTutorial(0)) {
+      await context.router.push(const OnboardingRoute());
+      if (!mounted) return;
+    }
+    if (_hasSavedGame) {
+      try {
+        await getIt<GameSaveDataSource>().deleteSave();
+      } catch (_) {}
+    }
+    if (mounted) {
+      await context.router.push(GameRoute(classicSize: classicSize));
+      _loadData();
+    }
+  }
+
+  void _showClassicSizeDialog() {
+    showModalBottomSheet<ClassicSize>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withAlpha(40),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'CLASSIC MODE',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose board size',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                for (final size in ClassicSize.values)
+                  _ClassicSizeTile(
+                    config: ClassicConfig.fromSize(size),
+                    onTap: () => Navigator.of(context).pop(size),
+                  ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        );
+      },
+    ).then((size) {
+      if (size != null) {
+        _startGame(classicSize: size);
+      }
+    });
+  }
+
+  Widget _buildPlayButton() {
+    return Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: AnimatedButton(
+            onPressed: () => _startGame(),
+            borderRadius: 16,
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.play_arrow_rounded,
+                  color: AppColors.textPrimary,
+                  size: 30,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'NEW RUN',
+                  style: context.textTheme.titleLarge?.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Colors.white.withAlpha(40),
+              ),
+              color: AppColors.surface.withAlpha(120),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _showClassicSizeDialog,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.grid_on_rounded,
+                        size: 20,
+                        color: Colors.white.withAlpha(180),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Classic Mode',
+                        style: TextStyle(
+                          color: Colors.white.withAlpha(180),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
+                        color: Colors.white.withAlpha(120),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResumeButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.primary.withAlpha(80)),
+          gradient: LinearGradient(
+            colors: [
+              AppColors.primary.withAlpha(12),
+              AppColors.primary.withAlpha(5),
+            ],
+          ),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () async {
+              await context.router.push(GameRoute(resumeSaved: true));
+              _loadData();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.play_circle_outline_rounded,
+                    size: 22,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Resume Saved Game',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDailyChallengeCard() {
+    final streakDays = _stats.dailyChallengeCurrentStreak;
+    final goal = getTodayChallenge(DateTime.now());
+    final accentColor = _dailyCompleted
+        ? const Color(0xFF4CAF50)
+        : AppColors.secondary;
+
+    return GlassCard(
+      borderColor: accentColor.withAlpha(40),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      accentColor.withAlpha(40),
+                      accentColor.withAlpha(20),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  _dailyCompleted
+                      ? Icons.check_circle_rounded
+                      : goal.type.icon,
+                  color: _dailyCompleted ? accentColor : goal.type.color,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _dailyCompleted
+                          ? 'Challenge Complete!'
+                          : "Today's Challenge",
+                      style: context.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: _dailyCompleted
+                            ? accentColor
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      goal.goalLabel,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: _dailyCompleted
+                            ? AppColors.textSecondary
+                            : goal.type.color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_dailyCompleted)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accentColor.withAlpha(25),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'DONE',
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                )
+              else if (streakDays > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondary.withAlpha(25),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.secondary.withAlpha(40),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        color: AppColors.secondary,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$streakDays',
+                        style: TextStyle(
+                          color: AppColors.secondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: () {
+                context.router.push(const DailyChallengeRoute()).then((_) {
+                  if (mounted) _loadData();
+                });
+              },
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                side: BorderSide(color: accentColor.withAlpha(80)),
+                foregroundColor: accentColor,
+              ),
+              child: Text(
+                _dailyCompleted ? 'View Results' : 'Play Daily',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLeaderboardButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.secondary.withAlpha(50)),
+          color: AppColors.surface.withAlpha(120),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => context.router.push(const LeaderboardRoute()),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.leaderboard_rounded,
+                    size: 20,
+                    color: AppColors.secondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Leaderboard',
+                    style: TextStyle(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatCards() {
+    return Row(
+      children: [
+        _StatCard(
+          icon: Icons.star_rounded,
+          iconColor: AppColors.secondary,
+          accentColor: AppColors.secondary,
+          label: 'Best',
+          value: _formatStat(_stats.highestScore),
+        ),
+        const SizedBox(width: 10),
+        _StatCard(
+          icon: Icons.explore_rounded,
+          iconColor: AppColors.primaryLight,
+          accentColor: AppColors.primaryLight,
+          label: 'Deepest',
+          value: 'Z${_stats.deepestZoneReached}',
+        ),
+        const SizedBox(width: 10),
+        _StatCard(
+          icon: Icons.local_fire_department_rounded,
+          iconColor: AppColors.warning,
+          accentColor: AppColors.warning,
+          label: 'Streak',
+          value: '${_stats.longestStreak}',
+        ),
+      ],
+    );
+  }
+
+  String _formatStat(int value) {
+    if (value >= 10000) return '${(value / 1000).toStringAsFixed(1)}K';
+    return '$value';
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final Color accentColor;
+  final String label;
+  final String value;
+
+  const _StatCard({
+    required this.icon,
+    required this.iconColor,
+    required this.accentColor,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surface.withAlpha(150),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: accentColor.withAlpha(30), width: 1),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: accentColor.withAlpha(20),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: iconColor, size: 20),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              value,
+              style: context.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+                fontSize: 18,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: AppColors.textTertiary,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ClassicSizeTile extends StatelessWidget {
+  final ClassicConfig config;
+  final VoidCallback onTap;
+
+  const _ClassicSizeTile({required this.config, required this.onTap});
+
+  IconData get _icon => switch (config.size) {
+        ClassicSize.small => Icons.grid_3x3_rounded,
+        ClassicSize.medium => Icons.grid_4x4_rounded,
+        ClassicSize.large => Icons.grid_on_rounded,
+        ClassicSize.unlimited => Icons.all_inclusive_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Material(
+        color: AppColors.background.withAlpha(120),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withAlpha(20),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(_icon, color: AppColors.primary, size: 20),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        config.label,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        config.subtitle,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white.withAlpha(60),
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "521786130973",
+    "project_id": "mine-crawler-d8a7a",
+    "storage_bucket": "mine-crawler-d8a7a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:521786130973:android:b395b7ff657c2f571dfcf4",
+        "android_client_info": {
+          "package_name": "dev.hrvojebencik.mine_crawler"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALZpw6_RuQSozQsTyGxTJJissL9vsZQvI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
