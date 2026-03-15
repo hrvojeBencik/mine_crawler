@@ -37,6 +37,9 @@ abstract class GameStats with _$GameStats {
     @Default(0) int doubleScoresUsed,
     @Default(0) int shieldMinesAbsorbed,
 
+    // Coin stats
+    @Default(0) int totalCoinsEarned,
+
     // Daily challenge stats
     @Default(0) int dailyChallengesCompleted,
     @Default(0) int dailyChallengeCurrentStreak,

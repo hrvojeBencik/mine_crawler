@@ -19,6 +19,7 @@ abstract class RunSummary with _$RunSummary {
     @Default(false) bool isNewBest,
     @Default(false) bool isDailyChallenge,
     @Default(false) bool isCompleted,
+    @Default(0) int coinsEarned,
     ClassicSize? classicSize,
   }) = _RunSummary;
 }

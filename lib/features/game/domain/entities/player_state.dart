@@ -20,5 +20,6 @@ abstract class PlayerState with _$PlayerState {
     @Default([]) List<PowerUp> powerUps,
     @Default(0) int doubleScoreRemaining,
     @Default(false) bool shieldActive,
+    @Default(0) int coinsEarned,
   }) = _PlayerState;
 }

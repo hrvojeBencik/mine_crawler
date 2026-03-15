@@ -89,6 +89,7 @@ class BiomeConfig {
         LootType.magnet: 0.01,
         LootType.doubleScore: 0.015,
         LootType.scoreGem: 0.008,
+        LootType.coins: 0.015,
       },
       hotCellChance: 0.15,
       shadowMineChance: 0.15,
@@ -116,6 +117,7 @@ class BiomeConfig {
       LootType.magnet: 0.005,
       LootType.doubleScore: 0.005,
       LootType.scoreGem: 0.02,
+      LootType.coins: 0.03,
     },
     fogCreepSeconds: 45,
   );
@@ -139,6 +141,7 @@ class BiomeConfig {
       LootType.magnet: 0.007,
       LootType.doubleScore: 0.007,
       LootType.scoreGem: 0.015,
+      LootType.coins: 0.025,
     },
     fogCreepSeconds: 35,
   );
@@ -162,6 +165,7 @@ class BiomeConfig {
       LootType.magnet: 0.01,
       LootType.doubleScore: 0.01,
       LootType.scoreGem: 0.015,
+      LootType.coins: 0.025,
     },
     mineClusterChance: 0.15,
     fogCreepSeconds: 30,
@@ -186,6 +190,7 @@ class BiomeConfig {
       LootType.magnet: 0.01,
       LootType.doubleScore: 0.012,
       LootType.scoreGem: 0.01,
+      LootType.coins: 0.02,
     },
     hotCellChance: 0.08,
     mineClusterChance: 0.25,
@@ -211,6 +216,7 @@ class BiomeConfig {
       LootType.magnet: 0.012,
       LootType.doubleScore: 0.015,
       LootType.scoreGem: 0.01,
+      LootType.coins: 0.02,
     },
     hotCellChance: 0.12,
     shadowMineChance: 0.10,
@@ -237,10 +243,23 @@ class BiomeConfig {
       LootType.magnet: 0.01,
       LootType.doubleScore: 0.015,
       LootType.scoreGem: 0.008,
+      LootType.coins: 0.015,
     },
     hotCellChance: 0.15,
     shadowMineChance: 0.15,
     mineClusterChance: 0.40,
     fogCreepSeconds: 15,
   );
+
+  /// Coin value per pickup scales with zone difficulty.
+  static int coinValueForZone(int zone) {
+    return switch (zone) {
+      1 => 10,
+      2 => 20,
+      3 => 35,
+      4 => 50,
+      5 => 75,
+      _ => 100,
+    };
+  }
 }

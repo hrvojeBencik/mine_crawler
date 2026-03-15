@@ -376,6 +376,12 @@ class _RunOverSheetState extends State<RunOverSheet>
                                 value: '${widget.summary.lootCollected}',
                               ),
                               _StatRow(
+                                icon: Icons.monetization_on_rounded,
+                                label: 'Coins Earned',
+                                value: '+${widget.summary.coinsEarned}',
+                                valueColor: const Color(0xFFFFD700),
+                              ),
+                              _StatRow(
                                 icon: Icons.timer,
                                 label: 'Run Duration',
                                 value: '${minutes}m ${seconds}s',

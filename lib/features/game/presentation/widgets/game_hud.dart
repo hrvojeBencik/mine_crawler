@@ -64,8 +64,9 @@ class GameHud extends StatelessWidget {
                           doubleRemaining: player.doubleScoreRemaining,
                         ),
                         const Spacer(),
-                        // Loot + Streak
+                        // Coins + Loot + Streak
                         _RightInfo(
+                          coins: player.coinsEarned,
                           loot: player.lootCollected,
                           streak: player.streak,
                         ),
@@ -327,16 +328,55 @@ class _ScoreDisplay extends StatelessWidget {
 }
 
 class _RightInfo extends StatelessWidget {
+  final int coins;
   final int loot;
   final int streak;
 
-  const _RightInfo({required this.loot, required this.streak});
+  const _RightInfo({
+    required this.coins,
+    required this.loot,
+    required this.streak,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Coin counter
+        if (coins > 0) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFD700).withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: const Color(0xFFFFD700).withValues(alpha: 0.3),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.monetization_on_rounded,
+                  size: 13,
+                  color: const Color(0xFFFFD700),
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  '$coins',
+                  style: const TextStyle(
+                    color: Color(0xFFFFD700),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
         // Loot counter
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

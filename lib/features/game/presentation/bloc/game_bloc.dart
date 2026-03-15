@@ -14,6 +14,7 @@ import '../../../achievements/data/datasources/achievements_local_datasource.dar
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
+import '../../../coins/data/datasources/coins_local_datasource.dart';
 import '../../../leaderboard/domain/entities/leaderboard_entry.dart'
     as lb;
 import '../../../leaderboard/domain/repositories/leaderboard_repository.dart';
@@ -38,6 +39,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final GameSaveDataSource _gameSaveSource;
   final LeaderboardRepository _leaderboardRepository;
   final AuthRepository _authRepository;
+  final CoinsLocalDataSource _coinsSource;
   Timer? _mineHitTimer;
   Timer? _zoneTransitionTimer;
 
@@ -49,6 +51,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this._gameSaveSource,
     this._leaderboardRepository,
     this._authRepository,
+    this._coinsSource,
   ) : super(const GameState()) {
     on<StartRun>(_onStartRun);
     on<StartDailyChallenge>(_onStartDailyChallenge);
@@ -714,6 +717,15 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final currentBest = _statsSource.getStats().highestScore;
     final isNewBest = player.score > currentBest;
 
+    // Calculate total coins: loot coins + score bonus + daily challenge bonus
+    int totalCoins = player.coinsEarned;
+    // Score bonus: 1 coin per 20 score points
+    totalCoins += player.score ~/ 20;
+    // Daily challenge completion bonus
+    if (isCompleted && state.isDailyChallenge) {
+      totalCoins += 100;
+    }
+
     return RunSummary(
       finalScore: player.score,
       cellsRevealed: player.cellsRevealed,
@@ -721,6 +733,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       longestStreak: player.longestStreak,
       deepestZone: player.deepestZone,
       lootCollected: player.lootCollected,
+      coinsEarned: totalCoins,
       runDuration: duration,
       timestamp: DateTime.now(),
       seed: state.seed,
@@ -741,7 +754,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       deepestZone: summary.deepestZone,
       lootCollected: summary.lootCollected,
       duration: summary.runDuration.inSeconds,
+      coinsEarned: summary.coinsEarned,
     );
+
+    // Persist earned coins to wallet
+    if (summary.coinsEarned > 0) {
+      _coinsSource.addCoins(summary.coinsEarned);
+    }
 
     if (summary.isDailyChallenge) {
       _dailyChallengeSource.recordAttempt(

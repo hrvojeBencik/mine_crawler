@@ -8,8 +8,14 @@ import '../../domain/entities/cell.dart';
 class LootPopup extends StatefulWidget {
   final LootType loot;
   final VoidCallback onDismiss;
+  final int coinAmount;
 
-  const LootPopup({super.key, required this.loot, required this.onDismiss});
+  const LootPopup({
+    super.key,
+    required this.loot,
+    required this.onDismiss,
+    this.coinAmount = 0,
+  });
 
   @override
   State<LootPopup> createState() => _LootPopupState();
@@ -262,7 +268,9 @@ class _LootPopupState extends State<LootPopup> with TickerProviderStateMixin {
                                 child: Text(
                                   widget.loot == LootType.scoreGem
                                       ? '+100 Score!'
-                                      : 'Added to inventory',
+                                      : widget.loot == LootType.coins
+                                          ? '+${widget.coinAmount} Coins!'
+                                          : 'Added to inventory',
                                   style: TextStyle(
                                     color: _lootColor,
                                     fontSize: 12,
@@ -322,6 +330,7 @@ class _LootPopupState extends State<LootPopup> with TickerProviderStateMixin {
     LootType.magnet => 'Magnet',
     LootType.doubleScore => 'Double Score',
     LootType.scoreGem => 'Score Gem',
+    LootType.coins => 'Coins',
   };
 
   String get _lootDescription => switch (widget.loot) {
@@ -331,6 +340,7 @@ class _LootPopupState extends State<LootPopup> with TickerProviderStateMixin {
     LootType.magnet => 'Shows loot shimmer in a 7\u00d77 area',
     LootType.doubleScore => 'Doubles score for 15 reveals',
     LootType.scoreGem => 'Instant score bonus!',
+    LootType.coins => 'Coins to spend in the shop!',
   };
 
   IconData get _lootIcon => switch (widget.loot) {
@@ -340,6 +350,7 @@ class _LootPopupState extends State<LootPopup> with TickerProviderStateMixin {
     LootType.magnet => Icons.attractions_rounded,
     LootType.doubleScore => Icons.star_rounded,
     LootType.scoreGem => Icons.diamond_rounded,
+    LootType.coins => Icons.monetization_on_rounded,
   };
 
   Color get _lootColor => switch (widget.loot) {
@@ -349,6 +360,7 @@ class _LootPopupState extends State<LootPopup> with TickerProviderStateMixin {
     LootType.magnet => const Color(0xFFE040FB),
     LootType.doubleScore => const Color(0xFFFFD740),
     LootType.scoreGem => const Color(0xFFFFAB00),
+    LootType.coins => const Color(0xFFFFD700),
   };
 }
 

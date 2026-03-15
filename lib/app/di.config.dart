@@ -28,6 +28,8 @@ import '../features/auth/data/datasources/username_local_datasource.dart'
 import '../features/auth/data/repositories/auth_repository_impl.dart' as _i570;
 import '../features/auth/domain/repositories/auth_repository.dart' as _i869;
 import '../features/auth/presentation/bloc/auth_bloc.dart' as _i59;
+import '../features/coins/data/datasources/coins_local_datasource.dart'
+    as _i412;
 import '../features/daily_challenge/data/datasources/daily_challenge_local_datasource.dart'
     as _i1070;
 import '../features/game/data/datasources/game_save_datasource.dart' as _i1014;
@@ -69,6 +71,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i60.UsernameLocalDataSource>(
       () => _i60.UsernameLocalDataSource(),
     );
+    gh.lazySingleton<_i412.CoinsLocalDataSource>(
+      () => _i412.CoinsLocalDataSource(),
+    );
     gh.lazySingleton<_i1070.DailyChallengeLocalDataSource>(
       () => _i1070.DailyChallengeLocalDataSource(),
     );
@@ -77,9 +82,6 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i869.OnboardingLocalDataSource>(
       () => _i869.OnboardingLocalDataSource(),
-    );
-    gh.lazySingleton<_i945.SkinsLocalDataSource>(
-      () => _i945.SkinsLocalDataSource(),
     );
     gh.lazySingleton<_i356.StatisticsLocalDataSource>(
       () => _i356.StatisticsLocalDataSource(),
@@ -104,6 +106,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i869.AuthRepository>(
       () => _i570.AuthRepositoryImpl(gh<_i60.UsernameLocalDataSource>()),
     );
+    gh.lazySingleton<_i945.SkinsLocalDataSource>(
+      () => _i945.SkinsLocalDataSource(gh<_i412.CoinsLocalDataSource>()),
+    );
     gh.factory<_i506.AchievementsBloc>(
       () => _i506.AchievementsBloc(gh<_i638.AchievementsRepository>()),
     );
@@ -119,6 +124,7 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i1014.GameSaveDataSource>(),
         gh<_i589.LeaderboardRepository>(),
         gh<_i869.AuthRepository>(),
+        gh<_i412.CoinsLocalDataSource>(),
       ),
     );
     gh.lazySingleton<_i59.AuthBloc>(

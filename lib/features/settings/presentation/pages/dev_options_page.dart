@@ -311,11 +311,13 @@ class _DevOptionsPageState extends State<DevOptionsPage>
           final isUnlocked = unlocked.contains(skin);
           return _buildToggleTile(
             title: CellSkin.fromId(skin).name,
-            subtitle: CellSkin.fromId(skin).unlockCondition,
+            subtitle:
+                '${CellSkin.fromId(skin).tierLabel} · ${CellSkin.fromId(skin).price} coins',
             value: isUnlocked,
             color: CellSkin.fromId(skin).unrevealedColor,
             onChanged: (v) async {
               if (v) {
+                //""
                 await _skinsDatasource.unlockSkin(skin);
                 _log('Unlocked skin: ${skin.name}');
               } else {
@@ -499,9 +501,11 @@ class _DevOptionsPageState extends State<DevOptionsPage>
           activeThumbColor: AppColors.warning,
           onChanged: (v) {
             _settingsBox.put(_infiniteDailyKey, v);
-            _log(v
-                ? 'Enabled infinite daily challenges'
-                : 'Disabled infinite daily challenges');
+            _log(
+              v
+                  ? 'Enabled infinite daily challenges'
+                  : 'Disabled infinite daily challenges',
+            );
             setState(() {});
           },
         ),

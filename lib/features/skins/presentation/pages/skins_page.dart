@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../app/di.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -18,17 +19,138 @@ class _SkinsPageState extends State<SkinsPage> {
   final _datasource = getIt<SkinsLocalDataSource>();
   late CellSkinId _activeSkin;
   late Set<CellSkinId> _unlockedSkins;
+  late int _coinBalance;
 
   @override
   void initState() {
     super.initState();
+    _refresh();
+  }
+
+  void _refresh() {
     _activeSkin = _datasource.getActiveSkin();
     _unlockedSkins = _datasource.getUnlockedSkins();
+    _coinBalance = _datasource.coinBalance;
   }
 
   Future<void> _equipSkin(CellSkinId id) async {
     await _datasource.setActiveSkin(id);
+    HapticFeedback.lightImpact();
     setState(() => _activeSkin = id);
+  }
+
+  Future<void> _purchaseSkin(CellSkin skin) async {
+    final confirmed = await _showPurchaseDialog(skin);
+    if (confirmed != true) return;
+
+    final success = await _datasource.purchaseSkin(skin.id);
+    if (!success) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Not enough coins!'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    HapticFeedback.mediumImpact();
+    setState(_refresh);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+              const SizedBox(width: 8),
+              Text('${skin.name} unlocked!'),
+            ],
+          ),
+          backgroundColor: AppColors.primary,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<bool?> _showPurchaseDialog(CellSkin skin) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: skin.tierColor.withValues(alpha: 0.3)),
+        ),
+        title: Text(
+          'Buy ${skin.name}?',
+          style: const TextStyle(color: AppColors.textPrimary),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CellPreview(skin: skin, isUnlocked: true),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.monetization_on_rounded,
+                  color: Color(0xFFFFD700),
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _formatPrice(skin.price),
+                  style: const TextStyle(
+                    color: Color(0xFFFFD700),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Balance: ${_formatPrice(_coinBalance)}',
+              style: TextStyle(
+                color: _coinBalance >= skin.price
+                    ? AppColors.textSecondary
+                    : AppColors.error,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: _coinBalance >= skin.price
+                ? () => Navigator.of(context).pop(true)
+                : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              disabledBackgroundColor:
+                  AppColors.textTertiary.withValues(alpha: 0.3),
+            ),
+            child: const Text('Buy', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -37,11 +159,43 @@ class _SkinsPageState extends State<SkinsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cell Skins'),
+        title: const Text('Skin Shop'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.router.maybePop(),
         ),
+        actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFD700).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFFFFD700).withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.monetization_on_rounded,
+                  color: Color(0xFFFFD700),
+                  size: 18,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _formatPrice(_coinBalance),
+                  style: const TextStyle(
+                    color: Color(0xFFFFD700),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
       body: GridView.builder(
         padding: const EdgeInsets.all(16),
@@ -49,23 +203,25 @@ class _SkinsPageState extends State<SkinsPage> {
           crossAxisCount: 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: 0.60,
+          childAspectRatio: 0.55,
         ),
         itemCount: skins.length,
         itemBuilder: (context, index) {
           final skin = skins[index];
           final isUnlocked = _unlockedSkins.contains(skin.id);
           final isActive = _activeSkin == skin.id;
+          final canAfford = _coinBalance >= skin.price;
 
           return _SkinCard(
             skin: skin,
             isUnlocked: isUnlocked,
             isActive: isActive,
+            canAfford: canAfford,
             onTap: () {
               if (isUnlocked) {
                 _equipSkin(skin.id);
               } else {
-                _showLockedDialog(context, skin);
+                _purchaseSkin(skin);
               }
             },
           );
@@ -74,39 +230,10 @@ class _SkinsPageState extends State<SkinsPage> {
     );
   }
 
-  void _showLockedDialog(BuildContext context, CellSkin skin) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.cardBorder),
-        ),
-        title: Row(
-          children: [
-            const Icon(
-              Icons.lock_outline_rounded,
-              color: AppColors.textTertiary,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              skin.name,
-              style: const TextStyle(color: AppColors.textPrimary),
-            ),
-          ],
-        ),
-        content: Text(
-          'Unlock condition: ${skin.unlockCondition}',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+  static String _formatPrice(int value) {
+    return value.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
     );
   }
 }
@@ -115,12 +242,14 @@ class _SkinCard extends StatelessWidget {
   final CellSkin skin;
   final bool isUnlocked;
   final bool isActive;
+  final bool canAfford;
   final VoidCallback onTap;
 
   const _SkinCard({
     required this.skin,
     required this.isUnlocked,
     required this.isActive,
+    required this.canAfford,
     required this.onTap,
   });
 
@@ -130,18 +259,18 @@ class _SkinCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surface.withAlpha(180),
+          color: AppColors.surface.withValues(alpha: 180 / 255),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isActive
                 ? AppColors.primary
-                : AppColors.cardBorder.withAlpha(100),
+                : skin.tierColor.withValues(alpha: 0.25),
             width: isActive ? 2 : 1,
           ),
           boxShadow: isActive
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withAlpha(40),
+                    color: AppColors.primary.withValues(alpha: 0.15),
                     blurRadius: 12,
                     spreadRadius: 1,
                   ),
@@ -153,96 +282,159 @@ class _SkinCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Preview grid
               _CellPreview(skin: skin, isUnlocked: isUnlocked),
 
               const SizedBox(height: 10),
 
-              // Name + description + unlock condition
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Name row
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            skin.name,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  color: isUnlocked
-                                      ? AppColors.textPrimary
-                                      : AppColors.textSecondary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ),
-                        if (isActive)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withAlpha(30),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'EQUIPPED',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 9,
-                                    letterSpacing: 0.8,
-                                  ),
-                            ),
-                          )
-                        else if (!isUnlocked)
-                          const Icon(
-                            Icons.lock_outline_rounded,
-                            size: 16,
-                            color: AppColors.textTertiary,
-                          ),
-                      ],
+              // Name + equipped badge
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      skin.name,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: isUnlocked
+                            ? AppColors.textPrimary
+                            : AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-
-                    const SizedBox(height: 4),
-
-                    // Description
-                    Flexible(
+                  ),
+                  if (isActive)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                       child: Text(
-                        skin.description,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
+                        'EQUIPPED',
+                        style:
+                            Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 9,
+                          letterSpacing: 0.8,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                ],
+              ),
 
-                    const Spacer(),
+              const SizedBox(height: 2),
 
-                    // Unlock condition for locked skins
-                    if (!isUnlocked)
-                      Text(
-                        skin.unlockCondition,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.textTertiary,
-                          fontSize: 10,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
+              // Tier label
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: skin.tierColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  skin.tierLabel,
+                  style: TextStyle(
+                    color: skin.tierColor,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
+
+              const SizedBox(height: 4),
+
+              // Description
+              Flexible(
+                child: Text(
+                  skin.description,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+
+              const Spacer(),
+
+              // Price or owned status
+              if (isUnlocked)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? AppColors.primary.withValues(alpha: 0.1)
+                        : AppColors.surface.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    isActive ? 'Equipped' : 'Tap to equip',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: isActive
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  decoration: BoxDecoration(
+                    color: canAfford
+                        ? const Color(0xFFFFD700).withValues(alpha: 0.12)
+                        : AppColors.surface.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: canAfford
+                          ? const Color(0xFFFFD700).withValues(alpha: 0.25)
+                          : AppColors.cardBorder.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.monetization_on_rounded,
+                        size: 14,
+                        color: canAfford
+                            ? const Color(0xFFFFD700)
+                            : AppColors.textTertiary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _formatPrice(skin.price),
+                        style: TextStyle(
+                          color: canAfford
+                              ? const Color(0xFFFFD700)
+                              : AppColors.textTertiary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  static String _formatPrice(int value) {
+    return value.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
     );
   }
 }
@@ -255,7 +447,7 @@ class _CellPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final opacity = isUnlocked ? 1.0 : 0.4;
+    final opacity = isUnlocked ? 1.0 : 0.5;
 
     return AspectRatio(
       aspectRatio: 1,
@@ -264,7 +456,10 @@ class _CellPreview extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: skin.borderGlow.withAlpha(80), width: 1),
+            border: Border.all(
+              color: skin.borderGlow.withValues(alpha: 0.3),
+              width: 1,
+            ),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(9),
@@ -273,15 +468,12 @@ class _CellPreview extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
               children: [
-                // Row 1: unrevealed cells with one flagged
                 _cell(skin.unrevealedColor),
                 _cell(skin.unrevealedColor),
                 _flagCell(skin),
-                // Row 2: mix of revealed and unrevealed
                 _cell(skin.revealedColor),
                 _numberCell(skin, '2'),
                 _cell(skin.unrevealedColor),
-                // Row 3: revealed cells
                 _numberCell(skin, '1'),
                 _cell(skin.revealedColor),
                 _numberCell(skin, '3'),
@@ -297,7 +489,10 @@ class _CellPreview extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: color,
-        border: Border.all(color: Colors.black.withAlpha(30), width: 0.5),
+        border: Border.all(
+          color: Colors.black.withValues(alpha: 0.12),
+          width: 0.5,
+        ),
       ),
     );
   }
@@ -306,7 +501,10 @@ class _CellPreview extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: skin.unrevealedColor,
-        border: Border.all(color: Colors.black.withAlpha(30), width: 0.5),
+        border: Border.all(
+          color: Colors.black.withValues(alpha: 0.12),
+          width: 0.5,
+        ),
       ),
       child: Center(
         child: Icon(Icons.flag_rounded, size: 14, color: skin.flagColor),
@@ -318,7 +516,10 @@ class _CellPreview extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: skin.revealedColor,
-        border: Border.all(color: Colors.black.withAlpha(30), width: 0.5),
+        border: Border.all(
+          color: Colors.black.withValues(alpha: 0.12),
+          width: 0.5,
+        ),
       ),
       child: Center(
         child: Text(

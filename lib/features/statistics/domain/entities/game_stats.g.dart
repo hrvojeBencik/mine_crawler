@@ -29,6 +29,7 @@ _GameStats _$GameStatsFromJson(Map<String, dynamic> json) => _GameStats(
   magnetsUsed: (json['magnetsUsed'] as num?)?.toInt() ?? 0,
   doubleScoresUsed: (json['doubleScoresUsed'] as num?)?.toInt() ?? 0,
   shieldMinesAbsorbed: (json['shieldMinesAbsorbed'] as num?)?.toInt() ?? 0,
+  totalCoinsEarned: (json['totalCoinsEarned'] as num?)?.toInt() ?? 0,
   dailyChallengesCompleted:
       (json['dailyChallengesCompleted'] as num?)?.toInt() ?? 0,
   dailyChallengeCurrentStreak:
@@ -63,6 +64,7 @@ Map<String, dynamic> _$GameStatsToJson(_GameStats instance) =>
       'magnetsUsed': instance.magnetsUsed,
       'doubleScoresUsed': instance.doubleScoresUsed,
       'shieldMinesAbsorbed': instance.shieldMinesAbsorbed,
+      'totalCoinsEarned': instance.totalCoinsEarned,
       'dailyChallengesCompleted': instance.dailyChallengesCompleted,
       'dailyChallengeCurrentStreak': instance.dailyChallengeCurrentStreak,
       'dailyChallengeBestStreak': instance.dailyChallengeBestStreak,

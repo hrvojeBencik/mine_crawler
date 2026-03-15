@@ -4,7 +4,7 @@ part 'cell.freezed.dart';
 
 enum CellState { unrevealed, revealed, flagged, detonated }
 
-enum LootType { scanner, shield, medkit, magnet, doubleScore, scoreGem }
+enum LootType { scanner, shield, medkit, magnet, doubleScore, scoreGem, coins }
 
 @freezed
 abstract class Cell with _$Cell {

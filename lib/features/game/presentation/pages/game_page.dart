@@ -6,6 +6,8 @@ import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/services/flag_mode_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../domain/entities/biome_config.dart';
+import '../../domain/entities/cell.dart';
 import '../../domain/entities/classic_config.dart';
 import '../bloc/game_bloc.dart';
 import '../bloc/game_event.dart';
@@ -300,6 +302,10 @@ class _GamePageBodyState extends State<_GamePageBody> {
                         Positioned.fill(
                           child: LootPopup(
                             loot: state.pendingLoot!,
+                            coinAmount: state.pendingLoot == LootType.coins
+                                ? BiomeConfig.coinValueForZone(
+                                    state.player.deepestZone)
+                                : 0,
                             onDismiss: () => context.read<GameBloc>().add(
                               const CollectLoot(),
                             ),

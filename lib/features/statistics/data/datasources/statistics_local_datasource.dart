@@ -37,6 +37,7 @@ class StatisticsLocalDataSource {
     required int deepestZone,
     required int lootCollected,
     required int duration,
+    int coinsEarned = 0,
   }) async {
     final stats = getStats();
     await saveStats(
@@ -53,6 +54,7 @@ class StatisticsLocalDataSource {
             : stats.deepestZoneReached,
         totalLootCollected: stats.totalLootCollected + lootCollected,
         totalTimePlayed: stats.totalTimePlayed + duration,
+        totalCoinsEarned: stats.totalCoinsEarned + coinsEarned,
         runsReachingZone2: stats.runsReachingZone2 + (deepestZone >= 2 ? 1 : 0),
         runsReachingZone3: stats.runsReachingZone3 + (deepestZone >= 3 ? 1 : 0),
         runsReachingZone4: stats.runsReachingZone4 + (deepestZone >= 4 ? 1 : 0),

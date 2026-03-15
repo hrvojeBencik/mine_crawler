@@ -816,6 +816,12 @@ class GameEngine {
       return player.copyWith(score: player.score + bonus);
     }
 
+    if (loot == LootType.coins) {
+      // Coin value scales with deepest zone reached
+      final coinValue = BiomeConfig.coinValueForZone(player.deepestZone);
+      return player.copyWith(coinsEarned: player.coinsEarned + coinValue);
+    }
+
     final powerUpType = switch (loot) {
       LootType.scanner => PowerUpType.scanner,
       LootType.shield => PowerUpType.shield,
@@ -823,6 +829,7 @@ class GameEngine {
       LootType.magnet => PowerUpType.magnet,
       LootType.doubleScore => PowerUpType.doubleScore,
       LootType.scoreGem => throw StateError('handled above'),
+      LootType.coins => throw StateError('handled above'),
     };
 
     final newPowerUp = PowerUp(type: powerUpType);
