@@ -67,6 +67,23 @@ class LeaderboardRepositoryImpl implements LeaderboardRepository {
     return snapshot.docs.map((doc) => _fromFirestore(doc)).toList();
   }
 
+  @override
+  Future<void> updateUsername({
+    required String uid,
+    required String newUsername,
+  }) async {
+    final snapshot =
+        await _leaderboards.where('uid', isEqualTo: uid).get();
+
+    if (snapshot.docs.isEmpty) return;
+
+    final batch = _firestore.batch();
+    for (final doc in snapshot.docs) {
+      batch.update(doc.reference, {'username': newUsername});
+    }
+    await batch.commit();
+  }
+
   LeaderboardEntry _fromFirestore(QueryDocumentSnapshot doc) {
     final data = doc.data()! as Map<String, dynamic>;
     return LeaderboardEntry(

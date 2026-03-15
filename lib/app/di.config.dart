@@ -14,6 +14,7 @@ import 'package:injectable/injectable.dart' as _i526;
 
 import '../core/services/ad_service.dart' as _i770;
 import '../core/services/analytics_service.dart' as _i267;
+import '../core/services/remote_config_service.dart' as _i90;
 import '../core/services/sound_service.dart' as _i173;
 import '../features/achievements/data/datasources/achievements_local_datasource.dart'
     as _i807;
@@ -64,6 +65,9 @@ extension GetItInjectableX on _i174.GetIt {
     final gh = _i526.GetItHelper(this, environment, environmentFilter);
     gh.lazySingleton<_i770.AdService>(() => _i770.AdService());
     gh.lazySingleton<_i267.AnalyticsService>(() => _i267.AnalyticsService());
+    gh.lazySingleton<_i90.RemoteConfigService>(
+      () => _i90.RemoteConfigService(),
+    );
     gh.lazySingleton<_i173.SoundService>(() => _i173.SoundService());
     gh.lazySingleton<_i807.AchievementsLocalDataSource>(
       () => _i807.AchievementsLocalDataSource(),
@@ -115,6 +119,12 @@ extension GetItInjectableX on _i174.GetIt {
     gh.factory<_i1066.SubscriptionBloc>(
       () => _i1066.SubscriptionBloc(gh<_i291.SubscriptionRepository>()),
     );
+    gh.lazySingleton<_i59.AuthBloc>(
+      () => _i59.AuthBloc(
+        gh<_i869.AuthRepository>(),
+        gh<_i589.LeaderboardRepository>(),
+      ),
+    );
     gh.factory<_i744.GameBloc>(
       () => _i744.GameBloc(
         gh<_i173.SoundService>(),
@@ -125,10 +135,8 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i589.LeaderboardRepository>(),
         gh<_i869.AuthRepository>(),
         gh<_i412.CoinsLocalDataSource>(),
+        gh<_i770.AdService>(),
       ),
-    );
-    gh.lazySingleton<_i59.AuthBloc>(
-      () => _i59.AuthBloc(gh<_i869.AuthRepository>()),
     );
     return this;
   }

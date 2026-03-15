@@ -70,6 +70,7 @@ class GameSaveDataSource {
             .toList(),
       },
       'changedCells': changedCells,
+      'removedMines': GameEngine.removedMinePositions,
     };
 
     await _box.put(_saveKey, jsonEncode(saveData));
@@ -112,8 +113,11 @@ class GameSaveDataSource {
 
       final seed = data['seed'] as int;
 
-      // Recreate board from seed
-      var board = GameEngine.createBoard(seed);
+      // Restore removed mines BEFORE board creation so regenerated
+      // chunks produce correct adjacent counts.
+      final removedMines =
+          (data['removedMines'] as List?)?.cast<String>() ?? [];
+      var board = GameEngine.createBoard(seed, removedMines: removedMines);
       board = board.copyWith(
         viewportX: (data['viewportX'] as num).toDouble(),
         viewportY: (data['viewportY'] as num).toDouble(),

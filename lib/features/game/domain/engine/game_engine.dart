@@ -11,6 +11,18 @@ import '../entities/biome_config.dart';
 class GameEngine {
   static const int chunkSize = 8;
 
+  /// Tracks mine positions removed by first-click safety.
+  /// Persisted across chunk pruning/regeneration and save/load.
+  static final Set<String> _removedMines = {};
+
+  static List<String> get removedMinePositions => _removedMines.toList();
+
+  static void setRemovedMinePositions(List<String> positions) {
+    _removedMines
+      ..clear()
+      ..addAll(positions);
+  }
+
   // === CHUNK GENERATION ===
 
   /// Generate a chunk at (chunkX, chunkY) using a deterministic seed.
@@ -39,6 +51,20 @@ class GameEngine {
       spawnRow,
       spawnCol,
     );
+
+    // Apply first-click mine removals so regenerated chunks stay consistent
+    if (_removedMines.isNotEmpty) {
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          final globalRow = chunkX * chunkSize + r;
+          final globalCol = chunkY * chunkSize + c;
+          if (_removedMines.contains('$globalRow,$globalCol')) {
+            mines[r][c] = false;
+            shadowMines[r][c] = false;
+          }
+        }
+      }
+    }
 
     // Calculate adjacent mines using global neighbor lookup
     // This correctly handles cells at chunk edges by checking neighboring chunks
@@ -238,6 +264,11 @@ class GameEngine {
     int spawnRow,
     int spawnCol,
   ) {
+    // First-click mine removals override the generated mine map
+    if (_removedMines.contains('$globalRow,$globalCol')) {
+      return (false, false);
+    }
+
     final cx = globalRow >= 0
         ? globalRow ~/ chunkSize
         : (globalRow - chunkSize + 1) ~/ chunkSize;
@@ -268,7 +299,7 @@ class GameEngine {
   }
 
   static bool _isNearSpawn(int row, int col, int spawnRow, int spawnCol) {
-    return (row - spawnRow).abs() <= 1 && (col - spawnCol).abs() <= 1;
+    return (row - spawnRow).abs() <= 3 && (col - spawnCol).abs() <= 3;
   }
 
   static List<(int, int)> _getNeighborPositions(int r, int c, int size) {
@@ -380,20 +411,26 @@ class GameEngine {
 
   /// Recalculate adjacentMines for a cell and its 8 neighbors.
   /// Used after removing a mine (e.g. first-click safety).
+  /// Respects finite board bounds — only counts mines within the board.
   static Board _recalcAdjacentAround(Board board, int row, int col, int seed) {
     var b = board;
     for (int dr = -1; dr <= 1; dr++) {
       for (int dc = -1; dc <= 1; dc++) {
         final nr = row + dr;
         final nc = col + dc;
+        // Skip cells outside finite board bounds
+        if (!isInBounds(board, nr, nc)) continue;
         final (b2, cell) = getCell(b, nr, nc, seed);
         b = b2;
-        // Count mines around (nr, nc)
+        // Count mines around (nr, nc), only within board bounds
         int count = 0;
         for (int ddr = -1; ddr <= 1; ddr++) {
           for (int ddc = -1; ddc <= 1; ddc++) {
             if (ddr == 0 && ddc == 0) continue;
-            final (b3, neighbor) = getCell(b, nr + ddr, nc + ddc, seed);
+            final nnr = nr + ddr;
+            final nnc = nc + ddc;
+            if (!isInBounds(board, nnr, nnc)) continue;
+            final (b3, neighbor) = getCell(b, nnr, nnc, seed);
             b = b3;
             if (neighbor.hasMine && !neighbor.isShadowMine) count++;
           }
@@ -425,15 +462,63 @@ class GameEngine {
       return (updatedBoard, player, [], null);
     }
 
+    // First reveal: clear mines in a radius around the click to guarantee
+    // a satisfying cascade opening. This ensures the player always starts
+    // by revealing a chunk of cells, not a single numbered cell.
+    if (player.cellsRevealed == 0) {
+      // Use a smaller safe radius for small finite boards
+      final firstClickSafeRadius =
+          (board.boardRows > 0 && board.boardRows <= 9) ? 1 : 3;
+      int removedCount = 0;
+      for (int dr = -firstClickSafeRadius; dr <= firstClickSafeRadius; dr++) {
+        for (int dc = -firstClickSafeRadius; dc <= firstClickSafeRadius; dc++) {
+          final nr = row + dr;
+          final nc = col + dc;
+          // Skip cells outside finite board bounds
+          if (!isInBounds(updatedBoard, nr, nc)) continue;
+          var (b, neighbor) = getCell(updatedBoard, nr, nc, seed);
+          updatedBoard = b;
+          if (neighbor.hasMine) {
+            _removedMines.add('$nr,$nc');
+            updatedBoard = updateCell(
+              updatedBoard,
+              neighbor.copyWith(hasMine: false, isShadowMine: false),
+            );
+            removedCount++;
+          }
+        }
+      }
+      if (removedCount > 0) {
+        // Track removed mines so win condition can account for them
+        updatedBoard = updatedBoard.copyWith(
+          minesRemoved: updatedBoard.minesRemoved + removedCount,
+        );
+        // Recalculate adjacent counts for the entire affected area + border
+        for (int dr = -firstClickSafeRadius - 1;
+            dr <= firstClickSafeRadius + 1;
+            dr++) {
+          for (int dc = -firstClickSafeRadius - 1;
+              dc <= firstClickSafeRadius + 1;
+              dc++) {
+            updatedBoard =
+                _recalcAdjacentAround(updatedBoard, row + dr, col + dc, seed);
+          }
+        }
+        // Re-fetch the clicked cell after recalculation
+        final (b, updatedCell) = getCell(updatedBoard, row, col, seed);
+        updatedBoard = b;
+        cell = updatedCell;
+      }
+    }
+
     // Mine hit
     if (cell.hasMine) {
-      // First reveal is always safe — relocate the mine
+      // Should not happen on first reveal (cleared above), but keep as safety
       if (player.cellsRevealed == 0) {
+        _removedMines.add('$row,$col');
         cell = cell.copyWith(hasMine: false, isShadowMine: false);
         updatedBoard = updateCell(updatedBoard, cell);
-        // Recalculate adjacent counts for this cell and its neighbors
         updatedBoard = _recalcAdjacentAround(updatedBoard, row, col, seed);
-        // Re-fetch the cell after recalculation
         final (recalcBoard, recalcCell) = getCell(updatedBoard, row, col, seed);
         updatedBoard = recalcBoard;
         cell = recalcCell;
@@ -525,7 +610,8 @@ class GameEngine {
     return (updatedBoard, newPlayer, revealedCells, pickedLoot);
   }
 
-  /// Flood-fill reveal for cells with 0 adjacent mines
+  /// Flood-fill reveal for cells with 0 adjacent mines.
+  /// Respects finite board bounds — won't cascade outside the board.
   static (Board, List<Cell>) cascadeReveal(
     Board board,
     int startRow,
@@ -540,7 +626,11 @@ class GameEngine {
     for (int dr = -1; dr <= 1; dr++) {
       for (int dc = -1; dc <= 1; dc++) {
         if (dr == 0 && dc == 0) continue;
-        queue.add((startRow + dr, startCol + dc));
+        final nr = startRow + dr;
+        final nc = startCol + dc;
+        // Skip out-of-bounds cells for finite boards
+        if (!isInBounds(board, nr, nc)) continue;
+        queue.add((nr, nc));
       }
     }
 
@@ -572,6 +662,8 @@ class GameEngine {
             if (dr == 0 && dc == 0) continue;
             final nr = row + dr;
             final nc = col + dc;
+            // Skip out-of-bounds cells for finite boards
+            if (!isInBounds(board, nr, nc)) continue;
             if (!visited.contains('$nr,$nc')) {
               queue.add((nr, nc));
             }
@@ -602,7 +694,7 @@ class GameEngine {
       return (updatedBoard, player, [], null);
     }
 
-    // Count adjacent flags
+    // Count adjacent flags (only within board bounds for finite boards)
     int flagCount = 0;
     List<(int, int)> unrevealedNeighbors = [];
 
@@ -611,6 +703,8 @@ class GameEngine {
         if (dr == 0 && dc == 0) continue;
         final nr = row + dr;
         final nc = col + dc;
+        // Skip cells outside finite board bounds
+        if (!isInBounds(board, nr, nc)) continue;
         var (newBoard, neighbor) = getCell(updatedBoard, nr, nc, seed);
         updatedBoard = newBoard;
 
@@ -877,9 +971,12 @@ class GameEngine {
 
   // === BOARD INITIALIZATION ===
 
-  static Board createBoard(int seed) {
+  static Board createBoard(int seed, {List<String> removedMines = const []}) {
     // Clear mine map cache for the new game
     _mineMapCache.clear();
+    _removedMines
+      ..clear()
+      ..addAll(removedMines);
 
     const spawnRow = 0;
     const spawnCol = 0;
@@ -906,16 +1003,20 @@ class GameEngine {
   /// Mines are placed randomly (avoiding the center safe zone).
   static Board createClassicBoard(int seed, int rows, int cols, int mineCount) {
     _mineMapCache.clear();
+    _removedMines.clear();
 
     final spawnRow = rows ~/ 2;
     final spawnCol = cols ~/ 2;
     final rng = Random(seed);
 
-    // Build list of all valid positions (excluding 3x3 safe zone around spawn)
+    // Build list of all valid positions (excluding safe zone around spawn)
+    // Use a smaller safe zone for small boards so they aren't trivially solved
+    final spawnSafeRadius = (rows <= 9 || cols <= 9) ? 1 : 3;
     final candidates = <(int, int)>[];
     for (int r = 0; r < rows; r++) {
       for (int c = 0; c < cols; c++) {
-        if (!_isNearSpawn(r, c, spawnRow, spawnCol)) {
+        if ((r - spawnRow).abs() > spawnSafeRadius ||
+            (c - spawnCol).abs() > spawnSafeRadius) {
           candidates.add((r, c));
         }
       }
@@ -949,6 +1050,16 @@ class GameEngine {
       }
     }
 
+    // Set initial viewport so the board is centered on screen.
+    // We use cell center as the anchor; the actual centering offset is
+    // applied once screen dimensions are known (see _centerClassicBoard).
+    final effectiveSize = chunkSize.toDouble() > 0 ? 42.0 : 42.0; // cellSize + gap
+    final boardWorldW = cols * effectiveSize;
+    final boardWorldH = rows * effectiveSize;
+    // Start viewport at center of the board; screen offset applied later
+    final initialVpX = boardWorldW / 2;
+    final initialVpY = boardWorldH / 2;
+
     // Build chunks covering the board
     Board board = Board(
       chunks: const {},
@@ -956,6 +1067,8 @@ class GameEngine {
       spawnCol: spawnCol,
       boardRows: rows,
       boardCols: cols,
+      viewportX: initialVpX,
+      viewportY: initialVpY,
     );
 
     // Determine required chunk range

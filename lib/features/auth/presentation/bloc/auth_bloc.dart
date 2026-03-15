@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
+import '../../../leaderboard/domain/repositories/leaderboard_repository.dart';
 import '../../domain/repositories/auth_repository.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
@@ -9,8 +10,10 @@ import 'auth_state.dart';
 @lazySingleton
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository _authRepository;
+  final LeaderboardRepository _leaderboardRepository;
 
-  AuthBloc(this._authRepository) : super(const AuthState()) {
+  AuthBloc(this._authRepository, this._leaderboardRepository)
+      : super(const AuthState()) {
     on<SignIn>(_onSignIn);
     on<UpdateUsername>(_onUpdateUsername);
   }
@@ -45,6 +48,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(state.copyWith(
         user: currentUser.copyWith(username: event.username),
       ));
+      // Update username on all existing leaderboard entries.
+      _leaderboardRepository
+          .updateUsername(uid: currentUser.uid, newUsername: event.username)
+          .catchError((_) {});
     }
   }
 }

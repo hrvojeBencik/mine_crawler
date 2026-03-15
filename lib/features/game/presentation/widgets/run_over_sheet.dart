@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../app/di.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/daily_challenge_share.dart';
@@ -33,10 +36,20 @@ class RunOverSheet extends StatefulWidget {
 }
 
 class _RunOverSheetState extends State<RunOverSheet>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeIn;
   late Animation<double> _slideUp;
+  bool _isLoadingAd = false;
+  bool _otherButtonsEnabled = false;
+  Timer? _buttonDelayTimer;
+
+  // Pulse animation for the ad button
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnimation;
+
+  bool get _showAdButton =>
+      widget.canContinue && !widget.summary.isCompleted;
 
   @override
   void initState() {
@@ -58,11 +71,31 @@ class _RunOverSheetState extends State<RunOverSheet>
       ),
     );
     _controller.forward();
+
+    // Pulse glow for the ad button
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat(reverse: true);
+    _pulseAnimation = Tween(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+
+    // Delay other buttons by 3 seconds when the ad button is shown
+    if (_showAdButton) {
+      _buttonDelayTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _otherButtonsEnabled = true);
+      });
+    } else {
+      _otherButtonsEnabled = true;
+    }
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _pulseController.dispose();
+    _buttonDelayTimer?.cancel();
     super.dispose();
   }
 
@@ -174,6 +207,22 @@ class _RunOverSheetState extends State<RunOverSheet>
           ),
         ],
       ),
+    );
+  }
+
+  void _watchAdToContinue() {
+    setState(() => _isLoadingAd = true);
+    getIt<AdService>().loadRewardedAd(
+      onRewarded: () {
+        if (mounted) widget.onContinue();
+      },
+      onFailed: () {
+        if (mounted) {
+          setState(() => _isLoadingAd = false);
+          AppToast.info(context, 'Ad not available right now. Try again.',
+              icon: Icons.videocam_off_rounded);
+        }
+      },
     );
   }
 
@@ -393,84 +442,188 @@ class _RunOverSheetState extends State<RunOverSheet>
                       ),
                       const SizedBox(height: 20),
 
-                      // Share button
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: _shareRun,
-                          icon: const Icon(Icons.share_rounded, size: 18),
-                          label: Text(
-                            widget.summary.isDailyChallenge &&
-                                    widget.summary.isCompleted
-                                ? 'Share Challenge Results'
-                                : 'Share Run',
+                      // Continue via rewarded ad (once per game, not on completed runs)
+                      if (_showAdButton)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: AnimatedBuilder(
+                            animation: _pulseAnimation,
+                            builder: (context, child) {
+                              final glowAlpha = 0.25 + _pulseAnimation.value * 0.3;
+                              final scaleValue = 1.0 + _pulseAnimation.value * 0.015;
+                              return Transform.scale(
+                                scale: scaleValue,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppColors.primary.withValues(alpha: glowAlpha),
+                                        blurRadius: 16 + _pulseAnimation.value * 8,
+                                        spreadRadius: -2,
+                                      ),
+                                    ],
+                                  ),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF43A047),
+                                      Color(0xFF66BB6A),
+                                      Color(0xFF43A047),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: _isLoadingAd ? null : _watchAdToContinue,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          if (_isLoadingAd)
+                                            const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.5,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          else
+                                            const Icon(
+                                              Icons.play_circle_filled_rounded,
+                                              color: Colors.white,
+                                              size: 22,
+                                            ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            _isLoadingAd ? 'Loading...' : 'Continue \u2014 Watch Ad',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
+                                          if (!_isLoadingAd) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withValues(alpha: 0.2),
+                                                borderRadius: BorderRadius.circular(6),
+                                              ),
+                                              child: const Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.videocam_rounded,
+                                                    color: Colors.white,
+                                                    size: 14,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        ),
+
+                      // Share button
+                      AnimatedOpacity(
+                        opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                        duration: const Duration(milliseconds: 400),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _otherButtonsEnabled ? _shareRun : null,
+                            icon: const Icon(Icons.share_rounded, size: 18),
+                            label: Text(
+                              widget.summary.isDailyChallenge &&
+                                      widget.summary.isCompleted
+                                  ? 'Share Challenge Results'
+                                  : 'Share Run',
                             ),
-                            side: BorderSide(
-                              color: AppColors.primary.withValues(alpha: 0.5),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              side: BorderSide(
+                                color: AppColors.primary.withValues(alpha: 0.5),
+                              ),
+                              foregroundColor: AppColors.primary,
                             ),
-                            foregroundColor: AppColors.primary,
                           ),
                         ),
                       ),
 
                       const SizedBox(height: 10),
 
-                      // Continue button (premium — temporarily disabled)
-                      // if (canContinue)
-                      //   SizedBox(
-                      //     width: double.infinity,
-                      //     child: ElevatedButton.icon(
-                      //       onPressed: onContinue,
-                      //       icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                      //       label: const Text('Continue \u2014 Watch Ad'),
-                      //       style: ElevatedButton.styleFrom(
-                      //         backgroundColor: AppColors.primary,
-                      //         padding: const EdgeInsets.symmetric(vertical: 14),
-                      //         shape: RoundedRectangleBorder(
-                      //           borderRadius: BorderRadius.circular(12),
-                      //         ),
-                      //       ),
-                      //     ),
-                      //   ),
-                      // if (canContinue) const SizedBox(height: 10),
-
                       // Retry
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: widget.onRetry,
-                          icon: const Icon(Icons.refresh_rounded, size: 20),
-                          label: const Text('Play Again'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                      AnimatedOpacity(
+                        opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                        duration: const Duration(milliseconds: 400),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: _otherButtonsEnabled ? widget.onRetry : null,
+                            icon: const Icon(Icons.refresh_rounded, size: 20),
+                            label: const Text('Play Again'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _otherButtonsEnabled
+                                  ? AppColors.primary
+                                  : AppColors.surface,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor: AppColors.surface,
+                              disabledForegroundColor: Colors.white.withValues(alpha: 0.35),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(height: 10),
                       // Home
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: widget.onHome,
-                          icon: const Icon(Icons.home_rounded, size: 20),
-                          label: const Text('Home'),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                      AnimatedOpacity(
+                        opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                        duration: const Duration(milliseconds: 400),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _otherButtonsEnabled ? widget.onHome : null,
+                            icon: const Icon(Icons.home_rounded, size: 20),
+                            label: const Text('Home'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              side: const BorderSide(color: AppColors.cardBorder),
+                              foregroundColor: Colors.white,
                             ),
-                            side: const BorderSide(color: AppColors.cardBorder),
-                            foregroundColor: Colors.white,
                           ),
                         ),
                       ),

@@ -1,13 +1,14 @@
 import 'package:hive_flutter/hive_flutter.dart';
+
 import '../constants/app_constants.dart';
 
-/// Controls how flags are placed on the board.
-enum FlagMode {
-  /// Tap to reveal, long-press to flag (default).
-  longPress,
+/// Controls what a tap does on the board.
+enum InteractionMode {
+  /// Tap to reveal cells (default). Long-press to flag.
+  reveal,
 
-  /// Tap a cell to choose: reveal or place a flag.
-  tapToChoose,
+  /// Tap to place/remove flags. Long-press also flags.
+  flag,
 }
 
 class FlagModeService {
@@ -15,17 +16,17 @@ class FlagModeService {
   static final instance = FlagModeService._();
 
   Box get _box => Hive.box(AppConstants.hiveSettingsBox);
-  static const _flagModeKey = 'flag_mode';
+  static const _modeKey = 'interaction_mode';
 
-  FlagMode get mode {
-    final value = _box.get(_flagModeKey, defaultValue: 'longPress') as String;
-    return value == 'tapToChoose' ? FlagMode.tapToChoose : FlagMode.longPress;
+  InteractionMode get mode {
+    final value = _box.get(_modeKey, defaultValue: 'reveal') as String;
+    return value == 'flag' ? InteractionMode.flag : InteractionMode.reveal;
   }
 
-  Future<void> setMode(FlagMode mode) async {
-    await _box.put(_flagModeKey, mode.name);
+  Future<void> setMode(InteractionMode mode) async {
+    await _box.put(_modeKey, mode.name);
   }
 
-  bool get isLongPress => mode == FlagMode.longPress;
-  bool get isTapToChoose => mode == FlagMode.tapToChoose;
+  bool get isRevealMode => mode == InteractionMode.reveal;
+  bool get isFlagMode => mode == InteractionMode.flag;
 }

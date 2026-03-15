@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -6,9 +9,11 @@ import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/services/flag_mode_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../onboarding/data/datasources/onboarding_local_datasource.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/cell.dart';
 import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/power_up.dart';
 import '../bloc/game_bloc.dart';
 import '../bloc/game_event.dart';
 import '../bloc/game_state.dart';
@@ -17,6 +22,7 @@ import '../widgets/game_hud.dart';
 import '../widgets/game_onboarding_overlay.dart';
 import '../widgets/inventory_bar.dart';
 import '../widgets/loot_popup.dart';
+import '../widgets/loot_toast.dart';
 import '../widgets/pause_dialog.dart';
 import '../widgets/run_over_sheet.dart';
 import '../widgets/zone_transition_overlay.dart';
@@ -46,7 +52,9 @@ class GamePage extends StatelessWidget {
         if (resumeSaved) {
           bloc.add(const ResumeSavedGame());
         } else if (isDailyChallenge) {
-          bloc.add(StartDailyChallenge(date: dailyChallengeDate ?? DateTime.now()));
+          bloc.add(
+            StartDailyChallenge(date: dailyChallengeDate ?? DateTime.now()),
+          );
         } else {
           bloc.add(StartRun(seed: seed, classicSize: classicSize));
         }
@@ -64,9 +72,36 @@ class _GamePageBody extends StatefulWidget {
   State<_GamePageBody> createState() => _GamePageBodyState();
 }
 
-class _GamePageBodyState extends State<_GamePageBody> {
-  late bool _tapToChoose =
-      FlagModeService.instance.mode == FlagMode.tapToChoose;
+class _GamePageBodyState extends State<_GamePageBody>
+    with WidgetsBindingObserver {
+  bool _isFlagMode = false;
+  final List<_ToastEntry> _activeToasts = [];
+  int _toastIdCounter = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    FlagModeService.instance.setMode(InteractionMode.reveal);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      final bloc = context.read<GameBloc>();
+      if (bloc.state.status == GameStatus.playing ||
+          bloc.state.status == GameStatus.paused) {
+        bloc.add(const SaveGame());
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,284 +115,558 @@ class _GamePageBodyState extends State<_GamePageBody> {
           }
         }
       },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: Stack(
-          children: [
-            // Game board (always present, manages its own BlocBuilder)
-            const Positioned.fill(child: GameBoard()),
+      child: BlocListener<GameBloc, GameState>(
+        listenWhen: (prev, curr) => prev.pendingLoot != curr.pendingLoot,
+        listener: (context, state) {
+          if (state.pendingLoot == null) return;
+          final onboarding = getIt<OnboardingLocalDataSource>();
+          final lootName = state.pendingLoot!.name;
+          if (onboarding.hasSeenLoot(lootName)) {
+            // Already seen: auto-collect and show quick toast
+            context.read<GameBloc>().add(const CollectLoot());
+            final id = _toastIdCounter++;
+            final entry = _ToastEntry(
+              id: id,
+              loot: state.pendingLoot!,
+              coinAmount: state.pendingLoot == LootType.coins
+                  ? BiomeConfig.coinValueForZone(state.player.deepestZone)
+                  : 0,
+            );
+            setState(() => _activeToasts.add(entry));
+          } else {
+            // First time: mark as seen (full popup will show via BlocBuilder)
+            onboarding.markLootSeen(lootName);
+          }
+        },
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          body: Stack(
+            children: [
+              // Game board (always present, manages its own BlocBuilder)
+              const Positioned.fill(child: GameBoard()),
 
-            // HUD (top, manages its own BlocBuilder)
-            const Positioned(top: 0, left: 0, right: 0, child: GameHud()),
+              // HUD (top, manages its own BlocBuilder)
+              const Positioned(top: 0, left: 0, right: 0, child: GameHud()),
 
-            // Bottom bar (inventory + pause)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      AppColors.background.withValues(alpha: 0.85),
-                      AppColors.background.withValues(alpha: 0.95),
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
+              // Bottom bar (inventory + pause)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        AppColors.background.withValues(alpha: 0.85),
+                        AppColors.background.withValues(alpha: 0.95),
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Reveal / Flag mode toggle
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: 20,
+                            right: 20,
+                            bottom: 6,
+                          ),
+                          child: _InteractionModeToggle(
+                            isFlagMode: _isFlagMode,
+                            onToggle: () {
+                              setState(() {
+                                _isFlagMode = !_isFlagMode;
+                                FlagModeService.instance.setMode(
+                                  _isFlagMode
+                                      ? InteractionMode.flag
+                                      : InteractionMode.reveal,
+                                );
+                              });
+                            },
+                          ),
+                        ),
+                        // Hide inventory bar in classic mode
+                        BlocBuilder<GameBloc, GameState>(
+                          buildWhen: (prev, curr) =>
+                              prev.isClassicMode != curr.isClassicMode,
+                          builder: (context, state) {
+                            if (state.isClassicMode) {
+                              return const SizedBox.shrink();
+                            }
+                            return const InventoryBar();
+                          },
+                        ),
+                        const SizedBox(height: 2),
+                      ],
+                    ),
                   ),
                 ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Hide inventory bar in classic mode
-                      BlocBuilder<GameBloc, GameState>(
-                        buildWhen: (prev, curr) =>
-                            prev.isClassicMode != curr.isClassicMode,
-                        builder: (context, state) {
-                          if (state.isClassicMode) {
-                            return const SizedBox.shrink();
-                          }
-                          return const InventoryBar();
-                        },
-                      ),
-                      // Flag mode toggle + Pause button
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            // Flag mode toggle
-                            GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _tapToChoose = !_tapToChoose;
-                                  FlagModeService.instance.setMode(
-                                    _tapToChoose
-                                        ? FlagMode.tapToChoose
-                                        : FlagMode.longPress,
-                                  );
-                                });
-                                // Show explanatory toast
-                                ScaffoldMessenger.of(context)
-                                  ..clearSnackBars()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          Icon(
-                                            _tapToChoose
-                                                ? Icons.touch_app_rounded
-                                                : Icons.back_hand_rounded,
-                                            color: Colors.white,
-                                            size: 18,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              _tapToChoose
-                                                  ? 'Tap mode: tap a cell to choose reveal or flag'
-                                                  : 'Hold mode: tap to reveal, hold to flag',
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12),
-                                      ),
-                                      backgroundColor:
-                                          AppColors.surface.withValues(
-                                        alpha: 0.95,
-                                      ),
-                                      duration:
-                                          const Duration(milliseconds: 2000),
-                                      margin: const EdgeInsets.only(
-                                        bottom: 100,
-                                        left: 24,
-                                        right: 24,
-                                      ),
-                                    ),
-                                  );
+              ),
+
+              // Dev tools button (debug builds only)
+              if (kDebugMode)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 50,
+                  right: 8,
+                  child: _DevToolsButton(),
+                ),
+
+              // In-game onboarding (first-time popup)
+              const GameOnboardingOverlay(),
+
+              // Overlay layers (only rebuild when overlay state changes)
+              Positioned.fill(
+                child: BlocBuilder<GameBloc, GameState>(
+                  buildWhen: (prev, curr) =>
+                      prev.showMineHitOverlay != curr.showMineHitOverlay ||
+                      prev.showZoneTransition != curr.showZoneTransition ||
+                      prev.pendingLoot != curr.pendingLoot ||
+                      prev.status != curr.status ||
+                      prev.lastRunSummary != curr.lastRunSummary,
+                  builder: (context, state) {
+                    return Stack(
+                      children: [
+                        // Mine hit flash overlay with animated vignette
+                        if (state.showMineHitOverlay)
+                          const Positioned.fill(child: _MineHitFlash()),
+
+                        // Zone transition overlay
+                        if (state.showZoneTransition)
+                          Positioned.fill(
+                            child: ZoneTransitionOverlay(
+                              zone: state.transitionZone,
+                            ),
+                          ),
+
+                        // Loot popup
+                        if (state.pendingLoot != null)
+                          Positioned.fill(
+                            child: LootPopup(
+                              loot: state.pendingLoot!,
+                              coinAmount: state.pendingLoot == LootType.coins
+                                  ? BiomeConfig.coinValueForZone(
+                                      state.player.deepestZone,
+                                    )
+                                  : 0,
+                              onDismiss: () => context.read<GameBloc>().add(
+                                const CollectLoot(),
+                              ),
+                            ),
+                          ),
+
+                        // Pause dialog
+                        if (state.status == GameStatus.paused)
+                          Positioned.fill(
+                            child: PauseDialog(
+                              gameState: state,
+                              onResume: () => context.read<GameBloc>().add(
+                                const ResumeGame(),
+                              ),
+                              onRestart: () => context.read<GameBloc>().add(
+                                const RetryRun(),
+                              ),
+                              onSettings: () {
+                                context.read<GameBloc>().add(const SaveGame());
+                                context.router.push(const SettingsRoute());
                               },
-                              child: Container(
-                                height: 36,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surface.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: AppColors.cardBorder.withValues(
-                                      alpha: 0.3,
-                                    ),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      _tapToChoose
-                                          ? Icons.touch_app_rounded
-                                          : Icons.back_hand_rounded,
-                                      size: 16,
-                                      color: Colors.white.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      _tapToChoose
-                                          ? 'TAP to choose'
-                                          : 'HOLD to flag',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.6,
-                                        ),
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              onQuit: () {
+                                context.read<GameBloc>().add(const QuitRun());
+                                Navigator.of(context).pop();
+                              },
                             ),
-                            const SizedBox(width: 10),
-                            // Pause button
-                            GestureDetector(
-                              onTap: () => context.read<GameBloc>().add(
-                                const PauseGame(),
+                          ),
+
+                        // Run over
+                        if (state.status == GameStatus.runOver &&
+                            state.lastRunSummary != null)
+                          Positioned.fill(
+                            child: RunOverSheet(
+                              summary: state.lastRunSummary!,
+                              canContinue: state.canContinue,
+                              onContinue: () => context.read<GameBloc>().add(
+                                const ContinuePlaying(),
                               ),
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: AppColors.surface.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.cardBorder.withValues(
-                                      alpha: 0.3,
-                                    ),
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.pause_rounded,
-                                  size: 18,
-                                  color: Colors.white.withValues(alpha: 0.6),
-                                ),
+                              onRetry: () => context.read<GameBloc>().add(
+                                const RetryRun(),
                               ),
+                              onHome: () {
+                                context.read<GameBloc>().add(const QuitRun());
+                                Navigator.of(context).pop();
+                              },
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
-            ),
 
-            // In-game onboarding (first-time popup)
-            const GameOnboardingOverlay(),
-
-            // Overlay layers (only rebuild when overlay state changes)
-            Positioned.fill(
-              child: BlocBuilder<GameBloc, GameState>(
-                buildWhen: (prev, curr) =>
-                    prev.showMineHitOverlay != curr.showMineHitOverlay ||
-                    prev.showZoneTransition != curr.showZoneTransition ||
-                    prev.pendingLoot != curr.pendingLoot ||
-                    prev.status != curr.status ||
-                    prev.lastRunSummary != curr.lastRunSummary,
-                builder: (context, state) {
-                  return Stack(
-                    children: [
-                      // Mine hit flash overlay with animated vignette
-                      if (state.showMineHitOverlay)
-                        const Positioned.fill(child: _MineHitFlash()),
-
-                      // Zone transition overlay
-                      if (state.showZoneTransition)
-                        Positioned.fill(
-                          child: ZoneTransitionOverlay(
-                            zone: state.transitionZone,
-                          ),
-                        ),
-
-                      // Loot popup
-                      if (state.pendingLoot != null)
-                        Positioned.fill(
-                          child: LootPopup(
-                            loot: state.pendingLoot!,
-                            coinAmount: state.pendingLoot == LootType.coins
-                                ? BiomeConfig.coinValueForZone(
-                                    state.player.deepestZone)
-                                : 0,
-                            onDismiss: () => context.read<GameBloc>().add(
-                              const CollectLoot(),
-                            ),
-                          ),
-                        ),
-
-                      // Pause dialog
-                      if (state.status == GameStatus.paused)
-                        Positioned.fill(
-                          child: PauseDialog(
-                            gameState: state,
-                            onResume: () => context.read<GameBloc>().add(
-                              const ResumeGame(),
-                            ),
-                            onRestart: () =>
-                                context.read<GameBloc>().add(const RetryRun()),
-                            onSettings: () =>
-                                context.router.push(const SettingsRoute()),
-                            onQuit: () {
-                              context.read<GameBloc>().add(const QuitRun());
-                              Navigator.of(context).pop();
-                            },
-                          ),
-                        ),
-
-                      // Run over
-                      if (state.status == GameStatus.runOver &&
-                          state.lastRunSummary != null)
-                        Positioned.fill(
-                          child: RunOverSheet(
-                            summary: state.lastRunSummary!,
-                            canContinue: state.canContinue,
-                            onContinue: () => context.read<GameBloc>().add(
-                              const ContinuePlaying(),
-                            ),
-                            onRetry: () =>
-                                context.read<GameBloc>().add(const RetryRun()),
-                            onHome: () {
-                              context.read<GameBloc>().add(const QuitRun());
-                              Navigator.of(context).pop();
-                            },
-                          ),
-                        ),
-                    ],
-                  );
-                },
+              // Quick loot toasts (for previously seen loot types)
+              ..._activeToasts.map(
+                (entry) => LootToast(
+                  key: ValueKey('toast_${entry.id}'),
+                  loot: entry.loot,
+                  coinAmount: entry.coinAmount,
+                  onComplete: () {
+                    setState(
+                      () => _activeToasts.removeWhere((e) => e.id == entry.id),
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
+  }
+}
+
+class _ToastEntry {
+  final int id;
+  final LootType loot;
+  final int coinAmount;
+
+  const _ToastEntry({
+    required this.id,
+    required this.loot,
+    required this.coinAmount,
+  });
+}
+
+/// Premium segmented toggle for switching between Reveal and Flag interaction modes.
+class _InteractionModeToggle extends StatelessWidget {
+  final bool isFlagMode;
+  final VoidCallback onToggle;
+
+  const _InteractionModeToggle({
+    required this.isFlagMode,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onToggle,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: AppColors.surface.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isFlagMode
+                    ? AppColors.error.withValues(alpha: 0.3)
+                    : AppColors.primary.withValues(alpha: 0.2),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Reveal side
+                AnimatedContainer(
+                  width: 100,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    color: !isFlagMode
+                        ? AppColors.primary.withValues(alpha: 0.25)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: !isFlagMode
+                          ? AppColors.primary.withValues(alpha: 0.3)
+                          : Colors.transparent,
+                      width: 1,
+                    ),
+                    boxShadow: !isFlagMode
+                        ? [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.2),
+                              blurRadius: 12,
+                              spreadRadius: -2,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.open_in_full_rounded,
+                        size: 16,
+                        color: !isFlagMode
+                            ? AppColors.primaryLight
+                            : Colors.white.withValues(alpha: 0.3),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'REVEAL',
+                        style: TextStyle(
+                          color: !isFlagMode
+                              ? Colors.white.withValues(alpha: 0.95)
+                              : Colors.white.withValues(alpha: 0.3),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 3),
+                // Flag side
+                AnimatedContainer(
+                  width: 100,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.all(8),
+
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    color: isFlagMode
+                        ? AppColors.error.withValues(alpha: 0.25)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: isFlagMode
+                          ? AppColors.error.withValues(alpha: 0.3)
+                          : Colors.transparent,
+                      width: 1,
+                    ),
+                    boxShadow: isFlagMode
+                        ? [
+                            BoxShadow(
+                              color: AppColors.error.withValues(alpha: 0.2),
+                              blurRadius: 12,
+                              spreadRadius: -2,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.flag_rounded,
+                        size: 16,
+                        color: isFlagMode
+                            ? AppColors.error
+                            : Colors.white.withValues(alpha: 0.3),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'FLAG',
+                        style: TextStyle(
+                          color: isFlagMode
+                              ? Colors.white.withValues(alpha: 0.95)
+                              : Colors.white.withValues(alpha: 0.3),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Debug-only button that opens a dev tools sheet for adding power-ups and adjusting HP.
+class _DevToolsButton extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _showDevSheet(context),
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: Colors.orange.withValues(alpha: 0.8),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.orange, width: 1),
+        ),
+        child: const Icon(Icons.bug_report, size: 20, color: Colors.white),
+      ),
+    );
+  }
+
+  void _showDevSheet(BuildContext context) {
+    final bloc = context.read<GameBloc>();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _DevToolsSheet(bloc: bloc),
+    );
+  }
+}
+
+class _DevToolsSheet extends StatelessWidget {
+  final GameBloc bloc;
+
+  const _DevToolsSheet({required this.bloc});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'DEV TOOLS',
+            style: TextStyle(
+              color: Colors.orange,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Add Power-Up',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: PowerUpType.values.map((type) {
+              final (label, icon, color) = _powerUpInfo(type);
+              return GestureDetector(
+                onTap: () {
+                  bloc.add(DevAddPowerUp(powerUpType: type));
+                  Navigator.pop(context);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: color.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 16, color: color),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Set HP',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [1, 3, 5, 10].map((hp) {
+              return GestureDetector(
+                onTap: () {
+                  bloc.add(DevSetHp(hp: hp));
+                  Navigator.pop(context);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    '$hp HP',
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  (String, IconData, Color) _powerUpInfo(PowerUpType type) {
+    return switch (type) {
+      PowerUpType.scanner => ('Scanner', Icons.radar, const Color(0xFF00E5FF)),
+      PowerUpType.shield => ('Shield', Icons.shield, const Color(0xFF448AFF)),
+      PowerUpType.medkit => ('Medkit', Icons.favorite, const Color(0xFF69F0AE)),
+      PowerUpType.magnet => (
+        'Magnet',
+        Icons.attractions,
+        const Color(0xFFE040FB),
+      ),
+      PowerUpType.doubleScore => (
+        '×2 Score',
+        Icons.star,
+        const Color(0xFFFFD740),
+      ),
+    };
   }
 }
 

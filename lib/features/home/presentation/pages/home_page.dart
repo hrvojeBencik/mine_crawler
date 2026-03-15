@@ -1,8 +1,11 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+
 import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
@@ -10,7 +13,6 @@ import '../../../daily_challenge/data/datasources/daily_challenge_local_datasour
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../game/data/datasources/game_save_datasource.dart';
 import '../../../game/domain/entities/classic_config.dart';
-import '../../../onboarding/data/datasources/onboarding_local_datasource.dart';
 import '../../../statistics/data/datasources/statistics_local_datasource.dart';
 import '../../../statistics/domain/entities/game_stats.dart';
 
@@ -29,6 +31,8 @@ class _HomePageState extends State<HomePage>
   bool _dailyCompleted = false;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
+  BannerAd? _bannerAd;
+  bool _isBannerLoaded = false;
 
   @override
   void initState() {
@@ -41,6 +45,7 @@ class _HomePageState extends State<HomePage>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
     _loadData();
+    _loadBannerAd();
   }
 
   @override
@@ -51,8 +56,17 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
+    _bannerAd?.dispose();
     _pulseController.dispose();
     super.dispose();
+  }
+
+  void _loadBannerAd() {
+    _bannerAd = getIt<AdService>().createBannerAd(
+      onAdLoaded: () {
+        if (mounted) setState(() => _isBannerLoaded = true);
+      },
+    );
   }
 
   void _loadData() {
@@ -80,17 +94,39 @@ class _HomePageState extends State<HomePage>
               const SizedBox(height: 32),
               _buildHero(),
               const SizedBox(height: 36),
-              _buildPlayButton(),
               if (_hasSavedGame) ...[
+                _buildContinueButton(),
                 const SizedBox(height: 12),
-                _buildResumeButton(),
-              ],
+                _buildNewRunButton(),
+                const SizedBox(height: 10),
+                _buildClassicModeButton(),
+              ] else
+                _buildPlayButton(),
               const SizedBox(height: 28),
               _buildDailyChallengeCard(),
               const SizedBox(height: 20),
               _buildLeaderboardButton(),
               const SizedBox(height: 12),
               _buildStatCards(),
+              // Subtle banner ad
+              if (_isBannerLoaded && _bannerAd != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: AnimatedOpacity(
+                    opacity: _isBannerLoaded ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 400),
+                    child: Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 320,
+                          height: 50,
+                          child: AdWidget(ad: _bannerAd!),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
             ],
           ),
@@ -177,11 +213,6 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _startGame({ClassicSize? classicSize}) async {
-    final onboarding = getIt<OnboardingLocalDataSource>();
-    if (!onboarding.hasCompletedTutorial(0)) {
-      await context.router.push(const OnboardingRoute());
-      if (!mounted) return;
-    }
     if (_hasSavedGame) {
       try {
         await getIt<GameSaveDataSource>().deleteSave();
@@ -290,9 +321,7 @@ class _HomePageState extends State<HomePage>
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.white.withAlpha(40),
-              ),
+              border: Border.all(color: Colors.white.withAlpha(40)),
               color: AppColors.surface.withAlpha(120),
             ),
             child: Material(
@@ -336,46 +365,119 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  Widget _buildResumeButton() {
+  Widget _buildContinueButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: AnimatedButton(
+        onPressed: () async {
+          await context.router.push(GameRoute(resumeSaved: true));
+          if (mounted) _loadData();
+        },
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.play_arrow_rounded,
+              color: AppColors.textPrimary,
+              size: 30,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'CONTINUE RUN',
+              style: context.textTheme.titleLarge?.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNewRunButton() {
     return SizedBox(
       width: double.infinity,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.primary.withAlpha(80)),
-          gradient: LinearGradient(
-            colors: [
-              AppColors.primary.withAlpha(12),
-              AppColors.primary.withAlpha(5),
-            ],
-          ),
+          border: Border.all(color: Colors.white.withAlpha(40)),
+          color: AppColors.surface.withAlpha(120),
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
-            onTap: () async {
-              await context.router.push(GameRoute(resumeSaved: true));
-              _loadData();
-            },
+            onTap: () => _startGame(),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
-                    Icons.play_circle_outline_rounded,
-                    size: 22,
-                    color: AppColors.primary,
+                    Icons.add_rounded,
+                    size: 20,
+                    color: Colors.white.withAlpha(180),
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Resume Saved Game',
+                    'New Run',
                     style: TextStyle(
-                      color: AppColors.primary,
+                      color: Colors.white.withAlpha(180),
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
                     ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClassicModeButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withAlpha(40)),
+          color: AppColors.surface.withAlpha(120),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: _showClassicSizeDialog,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.grid_on_rounded,
+                    size: 20,
+                    color: Colors.white.withAlpha(180),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Classic Mode',
+                    style: TextStyle(
+                      color: Colors.white.withAlpha(180),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.expand_more_rounded,
+                    size: 18,
+                    color: Colors.white.withAlpha(120),
                   ),
                 ],
               ),
@@ -412,9 +514,7 @@ class _HomePageState extends State<HomePage>
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  _dailyCompleted
-                      ? Icons.check_circle_rounded
-                      : goal.type.icon,
+                  _dailyCompleted ? Icons.check_circle_rounded : goal.type.icon,
                   color: _dailyCompleted ? accentColor : goal.type.color,
                   size: 20,
                 ),
@@ -683,11 +783,11 @@ class _ClassicSizeTile extends StatelessWidget {
   const _ClassicSizeTile({required this.config, required this.onTap});
 
   IconData get _icon => switch (config.size) {
-        ClassicSize.small => Icons.grid_3x3_rounded,
-        ClassicSize.medium => Icons.grid_4x4_rounded,
-        ClassicSize.large => Icons.grid_on_rounded,
-        ClassicSize.unlimited => Icons.all_inclusive_rounded,
-      };
+    ClassicSize.small => Icons.grid_3x3_rounded,
+    ClassicSize.medium => Icons.grid_4x4_rounded,
+    ClassicSize.large => Icons.grid_on_rounded,
+    ClassicSize.unlimited => Icons.all_inclusive_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {

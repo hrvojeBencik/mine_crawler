@@ -34,7 +34,7 @@ class ClassicConfig {
     size: ClassicSize.small,
     rows: 9,
     cols: 9,
-    mineCount: 15,
+    mineCount: 10,
     lives: 1,
   );
 
@@ -42,7 +42,7 @@ class ClassicConfig {
     size: ClassicSize.medium,
     rows: 16,
     cols: 16,
-    mineCount: 50,
+    mineCount: 40,
     lives: 1,
   );
 
@@ -50,7 +50,7 @@ class ClassicConfig {
     size: ClassicSize.large,
     rows: 16,
     cols: 30,
-    mineCount: 110,
+    mineCount: 99,
     lives: 1,
   );
 
@@ -77,9 +77,9 @@ class ClassicConfig {
       };
 
   String get subtitle => switch (size) {
-        ClassicSize.small => '9x9 \u00b7 15 mines \u00b7 1 life',
-        ClassicSize.medium => '16x16 \u00b7 50 mines \u00b7 1 life',
-        ClassicSize.large => '30x16 \u00b7 110 mines \u00b7 1 life',
+        ClassicSize.small => '9x9 \u00b7 10 mines \u00b7 1 life',
+        ClassicSize.medium => '16x16 \u00b7 40 mines \u00b7 1 life',
+        ClassicSize.large => '30x16 \u00b7 99 mines \u00b7 1 life',
         ClassicSize.unlimited => 'Infinite \u00b7 3 lives \u00b7 no boosts',
       };
 

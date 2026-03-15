@@ -1,3 +1,4 @@
+import 'dart:async' show Timer;
 import 'dart:math' show cos, pi, sin;
 import 'dart:ui' as ui;
 
@@ -7,7 +8,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/di.dart';
 import '../../../../core/services/flag_mode_service.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../skins/data/datasources/skins_local_datasource.dart';
 import '../../../skins/domain/entities/cell_skin.dart';
 import '../../domain/engine/game_engine.dart';
@@ -26,7 +26,7 @@ class GameBoard extends StatefulWidget {
 }
 
 class _GameBoardState extends State<GameBoard>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const double _baseCellSize = 40.0;
   static const double _cellGap = 2.0;
 
@@ -35,31 +35,161 @@ class _GameBoardState extends State<GameBoard>
   bool _isPanning = false;
   Offset _scaleStartFocal = Offset.zero;
 
-  // Local tracking to avoid reading stale BLoC state during gestures
+  // Local viewport tracking — drives the painter directly for smooth 60fps
+  // rendering without flooding the BLoC with state changes.
+  final _viewportNotifier = ValueNotifier<({double x, double y, double zoom})>(
+    (x: 0.0, y: 0.0, zoom: 1.0),
+  );
   double _localZoom = 1.0;
   double _localVpX = 0.0;
   double _localVpY = 0.0;
 
-  // Animation controller for subtle cell shimmer
+  // Throttle BLoC SetViewport events to ~10/sec during gestures
+  Timer? _viewportThrottleTimer;
+  bool _viewportDirty = false;
+
+  // Shimmer runs at a reduced ~15fps via a timer-driven ValueNotifier
+  // instead of a 60fps AnimationController, saving significant CPU.
+  Timer? _shimmerTimer;
+  final _shimmerNotifier = ValueNotifier<double>(0.0);
+  bool _shimmerRunning = false;
+  // Keep a full-speed controller only for viewport panning (no shimmer).
   late AnimationController _shimmerController;
 
-  // Active cell skin — re-read from Hive on every build so mid-game
-  // changes (e.g. pause → settings → change skin → resume) apply immediately.
-  CellSkin get _activeSkin =>
-      CellSkin.fromId(getIt<SkinsLocalDataSource>().getActiveSkin());
+  // Highlighted neighbor cells (shown when chord reveal can't execute)
+  Set<(int, int)> _highlightedCellPositions = {};
+  late AnimationController _highlightController;
+  final _highlightOpacity = ValueNotifier<double>(0.0);
+
+  // Active cell skin — cached per build to avoid repeated Hive reads.
+  CellSkin? _cachedSkin;
+  CellSkin get _activeSkin {
+    return _cachedSkin ??=
+        CellSkin.fromId(getIt<SkinsLocalDataSource>().getActiveSkin());
+  }
 
   @override
   void initState() {
     super.initState();
+    // Dummy controller — only used as a vsync provider, never listened to.
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
-    )..repeat();
+    );
+    _highlightController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    )..addListener(() {
+        _highlightOpacity.value = _highlightController.value <= 0.4
+            ? _highlightController.value / 0.4 // fade in
+            : 1.0 - (_highlightController.value - 0.4) / 0.6; // fade out
+      });
+  }
+
+  /// Check whether any visible cells need shimmer animation and start/stop
+  /// the timer accordingly.
+  void _updateShimmerNeed(Board board, {required bool isTargeting}) {
+    // Targeting mode always needs shimmer
+    if (isTargeting) {
+      _ensureShimmerRunning();
+      return;
+    }
+
+    final effectiveSize = _baseCellSize + _cellGap;
+    final zoom = _localZoom;
+    final vpX = _localVpX;
+    final vpY = _localVpY;
+
+    final startCol = (vpX / effectiveSize).floor() - 1;
+    final startRow = (vpY / effectiveSize).floor() - 1;
+    final screenW = board.screenWidth > 0 ? board.screenWidth : 400.0;
+    final screenH = board.screenHeight > 0 ? board.screenHeight : 800.0;
+    final endCol = startCol + (screenW / (effectiveSize * zoom)).ceil() + 3;
+    final endRow = startRow + (screenH / (effectiveSize * zoom)).ceil() + 3;
+
+    for (int row = startRow; row <= endRow; row++) {
+      for (int col = startCol; col <= endCol; col++) {
+        final chunkX = row >= 0
+            ? row ~/ GameEngine.chunkSize
+            : (row - GameEngine.chunkSize + 1) ~/ GameEngine.chunkSize;
+        final chunkY = col >= 0
+            ? col ~/ GameEngine.chunkSize
+            : (col - GameEngine.chunkSize + 1) ~/ GameEngine.chunkSize;
+        final key = '$chunkX,$chunkY';
+
+        if (!board.chunks.containsKey(key)) {
+          _ensureShimmerRunning();
+          return;
+        }
+
+        final chunk = board.chunks[key]!;
+        final localR =
+            ((row % GameEngine.chunkSize) + GameEngine.chunkSize) %
+            GameEngine.chunkSize;
+        final localC =
+            ((col % GameEngine.chunkSize) + GameEngine.chunkSize) %
+            GameEngine.chunkSize;
+        final cell = chunk.cells[localR][localC];
+
+        if (cell.hasShimmer || cell.isHot) {
+          _ensureShimmerRunning();
+          return;
+        }
+      }
+    }
+
+    _ensureShimmerStopped();
+  }
+
+  /// Run shimmer at ~15fps via a periodic timer instead of 60fps controller.
+  void _ensureShimmerRunning() {
+    if (!_shimmerRunning) {
+      _shimmerRunning = true;
+      _shimmerTimer ??= Timer.periodic(
+        const Duration(milliseconds: 67), // ~15fps
+        (_) {
+          if (!mounted) return;
+          // Advance phase: 67ms / 2000ms cycle = 0.0335 per tick
+          final next = (_shimmerNotifier.value + 0.0335) % 1.0;
+          _shimmerNotifier.value = next;
+        },
+      );
+    }
+  }
+
+  void _ensureShimmerStopped() {
+    if (_shimmerRunning) {
+      _shimmerRunning = false;
+      _shimmerTimer?.cancel();
+      _shimmerTimer = null;
+    }
+  }
+
+  /// Flush the local viewport values to the BLoC (for chunk loading / saving).
+  void _flushViewportToBloc(BuildContext context) {
+    if (!_viewportDirty || !mounted) return;
+    _viewportDirty = false;
+    final screenSize = MediaQuery.sizeOf(context);
+    context.read<GameBloc>().add(
+      SetViewport(
+        viewportX: _localVpX,
+        viewportY: _localVpY,
+        zoomLevel: _localZoom,
+        screenWidth: screenSize.width,
+        screenHeight: screenSize.height,
+      ),
+    );
   }
 
   @override
   void dispose() {
     _shimmerController.dispose();
+    _shimmerTimer?.cancel();
+    _shimmerNotifier.dispose();
+    _viewportNotifier.dispose();
+    _viewportThrottleTimer?.cancel();
+    _highlightController.dispose();
+    _highlightOpacity.dispose();
     super.dispose();
   }
 
@@ -67,21 +197,45 @@ class _GameBoardState extends State<GameBoard>
   Widget build(BuildContext context) {
     return BlocBuilder<GameBloc, GameState>(
       buildWhen: (prev, curr) =>
-          prev.board != curr.board ||
+          prev.board?.chunks != curr.board?.chunks ||
+          prev.board?.boardRows != curr.board?.boardRows ||
+          prev.board?.boardCols != curr.board?.boardCols ||
+          prev.board?.spawnRow != curr.board?.spawnRow ||
+          prev.board?.spawnCol != curr.board?.spawnCol ||
+          prev.board?.screenWidth != curr.board?.screenWidth ||
+          prev.board?.screenHeight != curr.board?.screenHeight ||
           prev.targetingPowerUp != curr.targetingPowerUp,
       builder: (context, state) {
         if (state.board == null) return const SizedBox.shrink();
+
+        // Invalidate skin cache on rebuild so mid-game skin changes apply
+        _cachedSkin = null;
+
+        // Sync local viewport notifier from BLoC when not actively gesturing
+        // (e.g. initial load, game resume, programmatic viewport changes)
+        if (_viewportThrottleTimer == null) {
+          final b = state.board!;
+          _localVpX = b.viewportX;
+          _localVpY = b.viewportY;
+          _localZoom = b.zoomLevel;
+          _viewportNotifier.value = (x: b.viewportX, y: b.viewportY, zoom: b.zoomLevel);
+        }
+
+        // Start/stop shimmer based on whether visible cells need animation
+        _updateShimmerNeed(
+          state.board!,
+          isTargeting: state.targetingPowerUp != null,
+        );
 
         return GestureDetector(
           onScaleStart: (details) {
             _lastFocalPoint = details.focalPoint;
             _scaleStartFocal = details.focalPoint;
             _isPanning = false;
-            // Snapshot current state locally to avoid stale reads
-            _startScale = state.board!.zoomLevel;
-            _localZoom = state.board!.zoomLevel;
-            _localVpX = state.board!.viewportX;
-            _localVpY = state.board!.viewportY;
+            // Snapshot the current local zoom for pinch-zoom calculation.
+            // Don't overwrite _localVpX/Y/Zoom — they're already up-to-date
+            // from either the notifier or the BLoC sync.
+            _startScale = _localZoom;
           },
           onScaleUpdate: (details) {
             // Track if user has moved significantly (pan vs tap)
@@ -118,20 +272,26 @@ class _GameBoardState extends State<GameBoard>
               _localVpY -= focalDelta.dy / _localZoom;
             }
 
-            // Emit a single atomic update with absolute values
-            final screenSize = MediaQuery.sizeOf(context);
-            context.read<GameBloc>().add(
-              SetViewport(
-                viewportX: _localVpX,
-                viewportY: _localVpY,
-                zoomLevel: _localZoom,
-                screenWidth: screenSize.width,
-                screenHeight: screenSize.height,
-              ),
+            // Update local notifier immediately for smooth rendering
+            _viewportNotifier.value = (
+              x: _localVpX,
+              y: _localVpY,
+              zoom: _localZoom,
+            );
+
+            // Throttle BLoC updates to ~10/sec for chunk loading
+            _viewportDirty = true;
+            _viewportThrottleTimer ??= Timer.periodic(
+              const Duration(milliseconds: 100),
+              (_) => _flushViewportToBloc(context),
             );
           },
           onScaleEnd: (_) {
             _isPanning = false;
+            // Flush final viewport position to BLoC
+            _flushViewportToBloc(context);
+            _viewportThrottleTimer?.cancel();
+            _viewportThrottleTimer = null;
           },
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -139,10 +299,27 @@ class _GameBoardState extends State<GameBoard>
               final board = state.board!;
               if (board.screenWidth == 0 || board.screenHeight == 0) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
+                  double vpX = board.viewportX;
+                  double vpY = board.viewportY;
+
+                  // Center finite boards on screen
+                  if (board.boardRows > 0 && board.boardCols > 0) {
+                    const effectiveSize = _baseCellSize + _cellGap;
+                    final boardW = board.boardCols * effectiveSize;
+                    final boardH = board.boardRows * effectiveSize;
+                    vpX = (boardW - constraints.maxWidth / board.zoomLevel) / 2;
+                    vpY = (boardH - constraints.maxHeight / board.zoomLevel) / 2;
+                  }
+
+                  _localVpX = vpX;
+                  _localVpY = vpY;
+                  _localZoom = board.zoomLevel;
+                  _viewportNotifier.value = (x: vpX, y: vpY, zoom: board.zoomLevel);
+
                   context.read<GameBloc>().add(
                     SetViewport(
-                      viewportX: board.viewportX,
-                      viewportY: board.viewportY,
+                      viewportX: vpX,
+                      viewportY: vpY,
                       zoomLevel: board.zoomLevel,
                       screenWidth: constraints.maxWidth,
                       screenHeight: constraints.maxHeight,
@@ -152,8 +329,13 @@ class _GameBoardState extends State<GameBoard>
               }
               return ClipRect(
                 child: AnimatedBuilder(
-                  animation: _shimmerController,
+                  animation: Listenable.merge([
+                    _shimmerNotifier,
+                    _viewportNotifier,
+                    _highlightOpacity,
+                  ]),
                   builder: (context, _) {
+                    final vp = _viewportNotifier.value;
                     return CustomPaint(
                       size: Size(constraints.maxWidth, constraints.maxHeight),
                       painter: _BoardPainter(
@@ -161,8 +343,13 @@ class _GameBoardState extends State<GameBoard>
                         cellSize: _baseCellSize,
                         cellGap: _cellGap,
                         isTargeting: state.targetingPowerUp != null,
-                        shimmerPhase: _shimmerController.value,
+                        shimmerPhase: _shimmerNotifier.value,
                         skin: _activeSkin,
+                        viewportX: vp.x,
+                        viewportY: vp.y,
+                        zoomLevel: vp.zoom,
+                        highlightedCells: _highlightedCellPositions,
+                        highlightOpacity: _highlightOpacity.value,
                       ),
                       child: _buildTapLayer(context, state, constraints),
                     );
@@ -177,12 +364,13 @@ class _GameBoardState extends State<GameBoard>
   }
 
   /// Convert screen coordinates to cell (row, col), accounting for gaps correctly.
-  (int row, int col) _screenToCell(Offset localPosition, Board board) {
-    final zoom = board.zoomLevel;
+  /// Uses local viewport values which are always in sync with what's on screen.
+  (int row, int col) _screenToCell(Offset localPosition) {
+    final zoom = _localZoom;
     final effectiveSize = _baseCellSize + _cellGap;
 
-    final worldX = board.viewportX + localPosition.dx / zoom;
-    final worldY = board.viewportY + localPosition.dy / zoom;
+    final worldX = _localVpX + localPosition.dx / zoom;
+    final worldY = _localVpY + localPosition.dy / zoom;
 
     // Use proper floor division that works for negative coordinates
     int col = worldX >= 0
@@ -230,57 +418,12 @@ class _GameBoardState extends State<GameBoard>
     return chunk.cells[localR][localC];
   }
 
-  /// Convert cell (row, col) to screen position for the action popup.
-  Offset _cellToScreen(int row, int col, Board board) {
-    final zoom = board.zoomLevel;
-    final effectiveSize = _baseCellSize + _cellGap;
-    final worldX = col * effectiveSize + _baseCellSize / 2;
-    final worldY = row * effectiveSize + _baseCellSize / 2;
-    return Offset(
-      (worldX - board.viewportX) * zoom,
-      (worldY - board.viewportY) * zoom,
-    );
+  void _showHighlight(Set<(int, int)> cells) {
+    _highlightedCellPositions = cells;
+    _highlightController.forward(from: 0.0);
   }
 
-  void _showCellActionPopup(
-    BuildContext context,
-    GameState state,
-    Offset screenPos,
-    int row,
-    int col,
-    Cell cell,
-  ) {
-    final overlay = Overlay.of(context);
-    late OverlayEntry entry;
-
-    entry = OverlayEntry(
-      builder: (ctx) {
-        // Get the RenderBox of this widget to convert local to global
-        final renderBox = context.findRenderObject() as RenderBox;
-        final globalPos = renderBox.localToGlobal(screenPos);
-
-        return _CellActionPopup(
-          position: globalPos,
-          isFlagged: cell.state == CellState.flagged,
-          onReveal: () {
-            entry.remove();
-            HapticFeedback.lightImpact();
-            context.read<GameBloc>().add(RevealCell(row: row, col: col));
-          },
-          onFlag: () {
-            entry.remove();
-            HapticFeedback.mediumImpact();
-            context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
-          },
-          onDismiss: () => entry.remove(),
-        );
-      },
-    );
-
-    overlay.insert(entry);
-  }
-
-  Widget _buildTapLayer(
+Widget _buildTapLayer(
     BuildContext context,
     GameState state,
     BoxConstraints constraints,
@@ -290,49 +433,69 @@ class _GameBoardState extends State<GameBoard>
       onTapUp: (details) {
         if (state.board == null || _isPanning) return;
 
-        final (row, col) = _screenToCell(details.localPosition, state.board!);
+        final (row, col) = _screenToCell(details.localPosition);
 
         // Skip taps outside finite board bounds
         if (!GameEngine.isInBounds(state.board!, row, col)) return;
 
         final cell = _getCellAt(state.board!, row, col);
 
+        // When a boost is targeting, always use it regardless of flag mode
+        if (state.targetingPowerUp != null) {
+          HapticFeedback.lightImpact();
+          context.read<GameBloc>().add(RevealCell(row: row, col: col));
+          return;
+        }
+
         // Chord reveal works in both modes
         if (cell != null &&
             cell.state == CellState.revealed &&
             cell.adjacentMines > 0) {
           HapticFeedback.lightImpact();
+          // Check if chord can execute: count flags vs number
+          int flagCount = 0;
+          final neighbors = <(int, int)>{};
+          for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+              if (dr == 0 && dc == 0) continue;
+              final nr = row + dr;
+              final nc = col + dc;
+              if (!GameEngine.isInBounds(state.board!, nr, nc)) continue;
+              final neighbor = _getCellAt(state.board!, nr, nc);
+              if (neighbor == null) continue;
+              if (neighbor.state == CellState.flagged ||
+                  neighbor.state == CellState.detonated) {
+                flagCount++;
+              } else if (neighbor.state == CellState.unrevealed) {
+                neighbors.add((nr, nc));
+              }
+            }
+          }
+          // Only highlight when chord can't execute
+          if (flagCount != cell.adjacentMines && neighbors.isNotEmpty) {
+            _showHighlight(neighbors);
+          }
           context.read<GameBloc>().add(ChordReveal(row: row, col: col));
           return;
         }
 
-        if (FlagModeService.instance.isTapToChoose) {
-          // Tap-to-choose: show action popup for unrevealed/flagged cells
-          if (cell != null &&
-              (cell.state == CellState.unrevealed ||
-                  cell.state == CellState.flagged)) {
-            HapticFeedback.selectionClick();
-            final screenPos = _cellToScreen(row, col, state.board!);
-            _showCellActionPopup(context, state, screenPos, row, col, cell);
-          }
+        if (FlagModeService.instance.isFlagMode) {
+          // Flag mode: tap toggles flag
+          HapticFeedback.mediumImpact();
+          context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
         } else {
-          // Long-press mode: tap always reveals
+          // Reveal mode: tap reveals
           HapticFeedback.lightImpact();
           context.read<GameBloc>().add(RevealCell(row: row, col: col));
         }
       },
-      onLongPressStart: FlagModeService.instance.isLongPress
-          ? (details) {
-              if (state.board == null) return;
-              final (row, col) = _screenToCell(
-                details.localPosition,
-                state.board!,
-              );
-              if (!GameEngine.isInBounds(state.board!, row, col)) return;
-              HapticFeedback.mediumImpact();
-              context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
-            }
-          : null,
+      onLongPressStart: (details) {
+        if (state.board == null) return;
+        final (row, col) = _screenToCell(details.localPosition);
+        if (!GameEngine.isInBounds(state.board!, row, col)) return;
+        HapticFeedback.mediumImpact();
+        context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
+      },
       child: SizedBox(
         width: constraints.maxWidth,
         height: constraints.maxHeight,
@@ -340,144 +503,6 @@ class _GameBoardState extends State<GameBoard>
     );
   }
 }
-
-/// Floating popup that appears near a tapped cell, letting the user
-/// choose between revealing or flagging.
-class _CellActionPopup extends StatelessWidget {
-  final Offset position;
-  final bool isFlagged;
-  final VoidCallback onReveal;
-  final VoidCallback onFlag;
-  final VoidCallback onDismiss;
-
-  const _CellActionPopup({
-    required this.position,
-    required this.isFlagged,
-    required this.onReveal,
-    required this.onFlag,
-    required this.onDismiss,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Position the popup above the cell, centered horizontally
-    const popupWidth = 120.0;
-    const popupHeight = 48.0;
-    const offset = 30.0; // distance above the tap point
-
-    final left = (position.dx - popupWidth / 2).clamp(
-      8.0,
-      MediaQuery.of(context).size.width - popupWidth - 8.0,
-    );
-    final top = (position.dy - popupHeight - offset).clamp(
-      8.0,
-      MediaQuery.of(context).size.height - popupHeight - 8.0,
-    );
-
-    return Stack(
-      children: [
-        // Dismiss layer
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: onDismiss,
-            behavior: HitTestBehavior.opaque,
-            child: const SizedBox.expand(),
-          ),
-        ),
-        // Popup
-        Positioned(
-          left: left,
-          top: top,
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              width: popupWidth,
-              height: popupHeight,
-              decoration: BoxDecoration(
-                color: AppColors.surface.withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  // Reveal button
-                  if (!isFlagged)
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: onReveal,
-                        behavior: HitTestBehavior.opaque,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.open_in_full_rounded,
-                              size: 20,
-                              color: const Color(0xFF81C784),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Reveal',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.8),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (!isFlagged)
-                    Container(
-                      width: 1,
-                      height: 28,
-                      color: Colors.white.withValues(alpha: 0.1),
-                    ),
-                  // Flag / Unflag button
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: onFlag,
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            isFlagged
-                                ? Icons.flag_outlined
-                                : Icons.flag_rounded,
-                            size: 20,
-                            color: const Color(0xFFFF5252),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            isFlagged ? 'Unflag' : 'Flag',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _BoardPainter extends CustomPainter {
   final Board board;
   final double cellSize;
@@ -485,9 +510,32 @@ class _BoardPainter extends CustomPainter {
   final bool isTargeting;
   final double shimmerPhase;
   final CellSkin skin;
+  final double viewportX;
+  final double viewportY;
+  final double zoomLevel;
+  final Set<(int, int)> highlightedCells;
+  final double highlightOpacity;
 
   /// Whether we're using the default classic skin (skip color overrides).
   late final bool _isClassic = skin.id == CellSkinId.classic;
+
+  // Pre-allocated color constants to avoid per-cell allocations
+  static final _black50 = Colors.black.withValues(alpha: 0.5);
+  static final _black45 = Colors.black.withValues(alpha: 0.45);
+  static final _black30 = Colors.black.withValues(alpha: 0.3);
+  static final _black25 = Colors.black.withValues(alpha: 0.25);
+  static final _black20 = Colors.black.withValues(alpha: 0.2);
+  static final _black15 = Colors.black.withValues(alpha: 0.15);
+  static final _black08 = Colors.black.withValues(alpha: 0.08);
+  static final _white90 = Colors.white.withValues(alpha: 0.9);
+  static final _white25 = Colors.white.withValues(alpha: 0.25);
+  static final _white18 = Colors.white.withValues(alpha: 0.18);
+  static final _white12 = Colors.white.withValues(alpha: 0.12);
+  static final _white06 = Colors.white.withValues(alpha: 0.06);
+  static final _white05 = Colors.white.withValues(alpha: 0.05);
+  static final _white04 = Colors.white.withValues(alpha: 0.04);
+  static final _white03 = Colors.white.withValues(alpha: 0.03);
+  static final _white60 = Colors.white.withValues(alpha: 0.6);
 
   _BoardPainter({
     required this.board,
@@ -496,6 +544,11 @@ class _BoardPainter extends CustomPainter {
     required this.isTargeting,
     required this.shimmerPhase,
     required this.skin,
+    required this.viewportX,
+    required this.viewportY,
+    required this.zoomLevel,
+    required this.highlightedCells,
+    required this.highlightOpacity,
   });
 
   /// Returns the unrevealed cell color, applying skin tint over the biome base.
@@ -521,9 +574,9 @@ class _BoardPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final zoom = board.zoomLevel;
-    final vpX = board.viewportX;
-    final vpY = board.viewportY;
+    final zoom = zoomLevel;
+    final vpX = viewportX;
+    final vpY = viewportY;
     final spawnRow = board.spawnRow;
     final spawnCol = board.spawnCol;
 
@@ -540,12 +593,67 @@ class _BoardPainter extends CustomPainter {
     canvas.translate(-vpX, -vpY);
 
     final paint = Paint();
-    final textPainter = TextPainter(textDirection: TextDirection.ltr);
 
-    // Draw subtle background grid dots at intersections
-    _drawGridDots(canvas, startRow, startCol, endRow, endCol, effectiveSize);
+    // Level-of-detail: skip expensive decorations when zoomed out
+    final drawTextures = zoom >= 0.75;
+    final drawBorders = zoom >= 0.6;
+
+    // Pre-cache gradient shaders using relative coordinates (0,0 origin).
+    final unrevealedHighlightShader = ui.Gradient.linear(
+      Offset.zero,
+      Offset(0, cellSize),
+      [_white18, _white04, _black08],
+      [0.0, 0.5, 1.0],
+    );
+    final revealedShadowTopShader = ui.Gradient.linear(
+      Offset.zero,
+      Offset(0, cellSize * 0.25),
+      [_black30, Colors.transparent],
+    );
+    final revealedShadowLeftShader = ui.Gradient.linear(
+      Offset.zero,
+      Offset(cellSize * 0.25, 0),
+      [_black15, Colors.transparent],
+    );
+
+    // Pre-cache TextPainters for numbers 1-8 (constant within a single frame)
+    final shadowBlur = zoom < 0.7 ? 6.0 * zoom : 6.0;
+    final dropBlur = zoom < 0.7 ? 2.0 * zoom : 2.0;
+    final numberPainters = <int, TextPainter>{};
+    for (int n = 1; n <= 8; n++) {
+      final numColor = _numColor(n);
+      final tp = TextPainter(textDirection: TextDirection.ltr)
+        ..text = TextSpan(
+          text: '$n',
+          style: TextStyle(
+            color: numColor,
+            fontSize: cellSize * 0.50,
+            fontWeight: FontWeight.w900,
+            shadows: [
+              Shadow(
+                color: numColor.withValues(alpha: 0.5),
+                blurRadius: shadowBlur,
+              ),
+              Shadow(
+                color: _black50,
+                blurRadius: dropBlur,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
+        )
+        ..layout();
+      numberPainters[n] = tp;
+    }
+
+    // Skip grid dots when zoomed out — they're invisible anyway
+    if (zoom >= 0.7) {
+      _drawGridDots(canvas, startRow, startCol, endRow, endCol, effectiveSize);
+    }
 
     final isFinite = board.boardRows > 0 && board.boardCols > 0;
+    final chunks = board.chunks;
+    final cs = GameEngine.chunkSize;
 
     for (int row = startRow; row <= endRow; row++) {
       for (int col = startCol; col <= endCol; col++) {
@@ -576,26 +684,31 @@ class _BoardPainter extends CustomPainter {
           biome = BiomeConfig.forZone(zone);
         }
 
-        // Try to get the actual cell from the board chunks
-        final chunkX = row >= 0
-            ? row ~/ GameEngine.chunkSize
-            : (row - GameEngine.chunkSize + 1) ~/ GameEngine.chunkSize;
-        final chunkY = col >= 0
-            ? col ~/ GameEngine.chunkSize
-            : (col - GameEngine.chunkSize + 1) ~/ GameEngine.chunkSize;
+        // Compute chunk key without string allocation in the hot path
+        final chunkX = row >= 0 ? row ~/ cs : (row - cs + 1) ~/ cs;
+        final chunkY = col >= 0 ? col ~/ cs : (col - cs + 1) ~/ cs;
         final key = '$chunkX,$chunkY';
 
-        if (board.chunks.containsKey(key)) {
-          final chunk = board.chunks[key]!;
-          final localR =
-              ((row % GameEngine.chunkSize) + GameEngine.chunkSize) %
-              GameEngine.chunkSize;
-          final localC =
-              ((col % GameEngine.chunkSize) + GameEngine.chunkSize) %
-              GameEngine.chunkSize;
+        final chunk = chunks[key];
+        if (chunk != null) {
+          final localR = ((row % cs) + cs) % cs;
+          final localC = ((col % cs) + cs) % cs;
           final cell = chunk.cells[localR][localC];
 
-          _drawCell(canvas, cell, biome, rect, rrect, paint, textPainter);
+          _drawCell(canvas, cell, biome, rect, rrect, paint, numberPainters,
+              unrevealedHighlightShader, revealedShadowTopShader,
+              revealedShadowLeftShader, drawTextures, drawBorders);
+
+          // Draw highlight overlay on chord-hint cells
+          if (highlightOpacity > 0 && highlightedCells.contains((row, col))) {
+            paint.color = Colors.white.withValues(alpha: 0.3 * highlightOpacity);
+            canvas.drawRRect(rrect, paint);
+            final borderPaint = Paint()
+              ..color = Colors.white.withValues(alpha: 0.45 * highlightOpacity)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5;
+            canvas.drawRRect(rrect, borderPaint);
+          }
         } else {
           // Unloaded chunk - draw fog placeholder with subtle pulse
           final fogAlpha = 0.15 + 0.05 * sin(shimmerPhase * 2 * pi + col * 0.3);
@@ -626,14 +739,14 @@ class _BoardPainter extends CustomPainter {
     );
 
     final borderPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.25)
+      ..color = _white25
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
     canvas.drawRRect(borderRRect, borderPaint);
 
     // Subtle outer glow
     final glowPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.06)
+      ..color = _white06
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6.0;
     canvas.drawRRect(borderRRect.inflate(2), glowPaint);
@@ -648,7 +761,7 @@ class _BoardPainter extends CustomPainter {
     double effectiveSize,
   ) {
     final dotPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.04)
+      ..color = _white04
       ..strokeWidth = 1.0
       ..strokeCap = StrokeCap.round;
 
@@ -668,14 +781,21 @@ class _BoardPainter extends CustomPainter {
     Rect rect,
     RRect rrect,
     Paint paint,
-    TextPainter textPainter,
+    Map<int, TextPainter> numberPainters,
+    ui.Shader unrevealedHighlightShader,
+    ui.Shader revealedShadowTopShader,
+    ui.Shader revealedShadowLeftShader,
+    bool drawTextures,
+    bool drawBorders,
   ) {
     switch (cell.state) {
       case CellState.unrevealed:
-        _drawUnrevealedCell(canvas, cell, biome, rect, rrect, paint);
+        _drawUnrevealedCell(canvas, cell, biome, rect, rrect, paint,
+            unrevealedHighlightShader, drawTextures, drawBorders);
 
       case CellState.revealed:
-        _drawRevealedCell(canvas, cell, biome, rect, rrect, paint, textPainter, zoom: board.zoomLevel);
+        _drawRevealedCell(canvas, cell, biome, rect, rrect, paint,
+            numberPainters, revealedShadowTopShader, revealedShadowLeftShader);
 
       case CellState.flagged:
         _drawFlaggedCell(canvas, cell, biome, rect, rrect, paint);
@@ -692,6 +812,9 @@ class _BoardPainter extends CustomPainter {
     Rect rect,
     RRect rrect,
     Paint paint,
+    ui.Shader unrevealedHighlightShader,
+    bool drawTextures,
+    bool drawBorders,
   ) {
     final x = rect.left;
     final y = rect.top;
@@ -706,63 +829,58 @@ class _BoardPainter extends CustomPainter {
       rect.shift(const Offset(0, 2.0)),
       const Radius.circular(4),
     );
-    paint.color = Colors.black.withValues(alpha: 0.45);
+    paint.color = _black45;
     canvas.drawRRect(shadowRRect, paint);
 
     // Main cell body
     paint.color = baseColor;
     canvas.drawRRect(rrect, paint);
 
-    // Top-to-bottom gradient for 3D raised look
-    final highlightPaint = Paint()
-      ..shader = ui.Gradient.linear(
-        Offset(x, y),
-        Offset(x, y + cellSize),
-        [
-          Colors.white.withValues(alpha: 0.18),
-          Colors.white.withValues(alpha: 0.04),
-          Colors.black.withValues(alpha: 0.08),
-        ],
-        [0.0, 0.5, 1.0],
+    // Top-to-bottom gradient for 3D raised look (cached shader, needs translate)
+    canvas.save();
+    canvas.translate(x, y);
+    paint.shader = unrevealedHighlightShader;
+    canvas.drawRRect(rrect.shift(Offset(-x, -y)), paint);
+    paint.shader = null;
+    canvas.restore();
+
+    // Crosshatch texture pattern — skip when zoomed out
+    if (drawTextures) {
+      _drawCellTexture(canvas, cell, biome, rect, rrect);
+    }
+
+    // Bright outer border — skip when zoomed out
+    if (drawBorders) {
+      // Top edge
+      paint.color = _white12;
+      paint.style = PaintingStyle.stroke;
+      paint.strokeWidth = 1.0;
+      canvas.drawLine(
+        Offset(x + 4, y + 0.5),
+        Offset(x + cellSize - 4, y + 0.5),
+        paint,
       );
-    canvas.drawRRect(rrect, highlightPaint);
+      // Left edge
+      canvas.drawLine(
+        Offset(x + 0.5, y + 4),
+        Offset(x + 0.5, y + cellSize - 4),
+        paint,
+      );
 
-    // Crosshatch texture pattern
-    _drawCellTexture(canvas, cell, biome, rect, rrect);
-
-    // Bright outer border (top-left highlight, bottom-right shadow)
-    final topLeftBorder = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    // Top edge
-    canvas.drawLine(
-      Offset(x + 4, y + 0.5),
-      Offset(x + cellSize - 4, y + 0.5),
-      topLeftBorder,
-    );
-    // Left edge
-    canvas.drawLine(
-      Offset(x + 0.5, y + 4),
-      Offset(x + 0.5, y + cellSize - 4),
-      topLeftBorder,
-    );
-
-    // Bottom-right darker edge
-    final bottomRightBorder = Paint()
-      ..color = Colors.black.withValues(alpha: 0.2)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawLine(
-      Offset(x + 4, y + cellSize - 0.5),
-      Offset(x + cellSize - 4, y + cellSize - 0.5),
-      bottomRightBorder,
-    );
-    canvas.drawLine(
-      Offset(x + cellSize - 0.5, y + 4),
-      Offset(x + cellSize - 0.5, y + cellSize - 4),
-      bottomRightBorder,
-    );
+      // Bottom-right darker edge
+      paint.color = _black20;
+      canvas.drawLine(
+        Offset(x + 4, y + cellSize - 0.5),
+        Offset(x + cellSize - 4, y + cellSize - 0.5),
+        paint,
+      );
+      canvas.drawLine(
+        Offset(x + cellSize - 0.5, y + 4),
+        Offset(x + cellSize - 0.5, y + cellSize - 4),
+        paint,
+      );
+      paint.style = PaintingStyle.fill;
+    }
 
     // Shimmer glow overlay for loot
     if (cell.hasShimmer) {
@@ -772,37 +890,37 @@ class _BoardPainter extends CustomPainter {
     // Hot cell pulsing border
     if (cell.isHot) {
       final hotPhase = sin(shimmerPhase * 2 * pi) * 0.3 + 0.5;
-      final hotBorder = Paint()
-        ..color = const Color(0xFFFF5722).withValues(alpha: hotPhase)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
+      paint.color = const Color(0xFFFF5722).withValues(alpha: hotPhase);
+      paint.style = PaintingStyle.stroke;
+      paint.strokeWidth = 2.0;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect.inflate(0.5), const Radius.circular(5)),
-        hotBorder,
+        paint,
       );
 
       // Inner hot glow
-      final hotGlow = Paint()
-        ..color = const Color(0xFFFF5722).withValues(alpha: hotPhase * 0.15);
-      canvas.drawRRect(rrect, hotGlow);
+      paint.color = const Color(0xFFFF5722).withValues(alpha: hotPhase * 0.15);
+      paint.style = PaintingStyle.fill;
+      canvas.drawRRect(rrect, paint);
     }
 
     // Targeting indicator
     if (isTargeting) {
       final targetPhase = sin(shimmerPhase * 4 * pi) * 0.2 + 0.4;
-      final targetBorder = Paint()
-        ..color = const Color(0xFF00E5FF).withValues(alpha: targetPhase)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5;
+      paint.color = const Color(0xFF00E5FF).withValues(alpha: targetPhase);
+      paint.style = PaintingStyle.stroke;
+      paint.strokeWidth = 1.5;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect.inflate(0.5), const Radius.circular(5)),
-        targetBorder,
+        paint,
       );
+      paint.style = PaintingStyle.fill;
     }
   }
 
   /// Draw a subtle texture pattern on unrevealed cells.
-  /// Uses the cell position as a deterministic seed to create varied patterns.
+  /// Uses the cell position as a deterministic seed to pick one of two
+  /// lightweight patterns. No clipping — patterns are drawn within cell bounds.
   void _drawCellTexture(
     Canvas canvas,
     Cell cell,
@@ -813,12 +931,9 @@ class _BoardPainter extends CustomPainter {
     final x = rect.left;
     final y = rect.top;
 
-    // Deterministic hash from cell position for varied patterns
+    // Deterministic hash — pick one of two cheap patterns
     final hash = (cell.row * 7919 + cell.col * 7927) & 0xFFFF;
-    final patternType = hash % 4;
-
-    canvas.save();
-    canvas.clipRRect(rrect);
+    final patternType = hash % 2;
 
     final texturePaint = Paint()
       ..color = biome.secondaryColor.withValues(alpha: 0.08)
@@ -826,52 +941,18 @@ class _BoardPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     if (patternType == 0) {
-      // Diagonal lines (top-left to bottom-right)
-      for (double d = -cellSize; d < cellSize * 2; d += 8) {
-        canvas.drawLine(
-          Offset(x + d, y),
-          Offset(x + d + cellSize * 0.5, y + cellSize * 0.5),
-          texturePaint,
-        );
-      }
-    } else if (patternType == 1) {
-      // Diagonal lines (opposite direction)
-      for (double d = -cellSize; d < cellSize * 2; d += 8) {
-        canvas.drawLine(
-          Offset(x + cellSize - d, y),
-          Offset(x + cellSize - d - cellSize * 0.5, y + cellSize * 0.5),
-          texturePaint,
-        );
-      }
-    } else if (patternType == 2) {
-      // Subtle dots grid
-      final dotPaint = Paint()
-        ..color = biome.secondaryColor.withValues(alpha: 0.10);
-      for (double dx = 6; dx < cellSize; dx += 10) {
-        for (double dy = 6; dy < cellSize; dy += 10) {
-          canvas.drawCircle(Offset(x + dx, y + dy), 1.0, dotPaint);
-        }
-      }
+      // 3 diagonal lines (top-left to bottom-right) — no clip needed
+      canvas.drawLine(Offset(x + 4, y), Offset(x + 24, y + 20), texturePaint);
+      canvas.drawLine(Offset(x + 12, y), Offset(x + 32, y + 20), texturePaint);
+      canvas.drawLine(Offset(x + 20, y), Offset(x + 40, y + 20), texturePaint);
     } else {
-      // Small cross pattern
-      for (double dx = 8; dx < cellSize; dx += 14) {
-        for (double dy = 8; dy < cellSize; dy += 14) {
-          canvas.drawLine(
-            Offset(x + dx - 2, y + dy),
-            Offset(x + dx + 2, y + dy),
-            texturePaint,
-          );
-          canvas.drawLine(
-            Offset(x + dx, y + dy - 2),
-            Offset(x + dx, y + dy + 2),
-            texturePaint,
-          );
-        }
-      }
+      // 3 diagonal lines (opposite direction)
+      canvas.drawLine(Offset(x + 36, y), Offset(x + 16, y + 20), texturePaint);
+      canvas.drawLine(Offset(x + 28, y), Offset(x + 8, y + 20), texturePaint);
+      canvas.drawLine(Offset(x + 20, y), Offset(x, y + 20), texturePaint);
     }
 
-    // Subtle center emblem — small diamond shape
-    final emblemPaint = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    // Subtle center emblem — small diamond
     final cx = x + cellSize / 2;
     final cy = y + cellSize / 2;
     final emblemSize = cellSize * 0.15;
@@ -881,56 +962,43 @@ class _BoardPainter extends CustomPainter {
       ..lineTo(cx, cy + emblemSize)
       ..lineTo(cx - emblemSize, cy)
       ..close();
-    canvas.drawPath(emblemPath, emblemPaint);
-
-    canvas.restore();
+    texturePaint.color = _white05;
+    texturePaint.style = PaintingStyle.fill;
+    canvas.drawPath(emblemPath, texturePaint);
   }
 
+  // Reusable paint for shimmer effects
+  static final _shimmerPaint = Paint();
+
   void _drawShimmerEffect(Canvas canvas, Rect rect, RRect rrect) {
-    final x = rect.left;
-    final y = rect.top;
+    final sinVal = sin(shimmerPhase * 2 * pi);
 
     // Golden glow overlay
-    final shimmerAlpha = 0.15 + 0.1 * sin(shimmerPhase * 2 * pi);
-    final shimmerPaint = Paint()
-      ..color = const Color(0xFFFFD700).withValues(alpha: shimmerAlpha);
-    canvas.drawRRect(rrect, shimmerPaint);
+    _shimmerPaint.color = const Color(0xFFFFD700).withValues(alpha: 0.15 + 0.1 * sinVal);
+    _shimmerPaint.style = PaintingStyle.fill;
+    canvas.drawRRect(rrect, _shimmerPaint);
 
     // Shimmer border glow
-    final shimmerBorder = Paint()
-      ..color = const Color(
-        0xFFFFD700,
-      ).withValues(alpha: 0.4 + 0.2 * sin(shimmerPhase * 2 * pi))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    canvas.drawRRect(rrect, shimmerBorder);
+    _shimmerPaint.color = const Color(0xFFFFD700).withValues(alpha: 0.4 + 0.2 * sinVal);
+    _shimmerPaint.style = PaintingStyle.stroke;
+    _shimmerPaint.strokeWidth = 1.5;
+    canvas.drawRRect(rrect, _shimmerPaint);
+    _shimmerPaint.style = PaintingStyle.fill;
 
-    // Animated sparkle
-    final cx = x + cellSize / 2;
-    final cy = y + cellSize / 2;
+    // Single 4-pointed star sparkle (skip cross sparkle for perf)
+    final cx = rect.left + cellSize / 2;
+    final cy = rect.top + cellSize / 2;
     final sparkleSize = cellSize * 0.12;
-    final sparkleAlpha = 0.5 + 0.3 * sin(shimmerPhase * 2 * pi + 1.0);
+    _shimmerPaint.color = const Color(0xFFFFD700)
+        .withValues(alpha: 0.5 + 0.3 * sin(shimmerPhase * 2 * pi + 1.0));
 
-    final sparklePaint = Paint()
-      ..color = const Color(0xFFFFD700).withValues(alpha: sparkleAlpha);
-
-    // 4-pointed star sparkle
     final sparklePath = Path()
       ..moveTo(cx, cy - sparkleSize)
       ..lineTo(cx + sparkleSize * 0.3, cy)
       ..lineTo(cx, cy + sparkleSize)
       ..lineTo(cx - sparkleSize * 0.3, cy)
       ..close();
-    canvas.drawPath(sparklePath, sparklePaint);
-
-    // Cross sparkle (rotated 45)
-    final crossPath = Path()
-      ..moveTo(cx - sparkleSize * 0.7, cy)
-      ..lineTo(cx, cy + sparkleSize * 0.15)
-      ..lineTo(cx + sparkleSize * 0.7, cy)
-      ..lineTo(cx, cy - sparkleSize * 0.15)
-      ..close();
-    canvas.drawPath(crossPath, sparklePaint);
+    canvas.drawPath(sparklePath, _shimmerPaint);
   }
 
   void _drawRevealedCell(
@@ -940,74 +1008,52 @@ class _BoardPainter extends CustomPainter {
     Rect rect,
     RRect rrect,
     Paint paint,
-    TextPainter textPainter, {
-    double zoom = 1.0,
-  }) {
+    Map<int, TextPainter> numberPainters,
+    ui.Shader revealedShadowTopShader,
+    ui.Shader revealedShadowLeftShader,
+  ) {
     // Revealed cell — flat, sunken, clearly different from unrevealed
-    // Much darker base to contrast with raised unrevealed cells
     paint.color = _revealedColor(biome);
     canvas.drawRRect(rrect, paint);
 
     // Dark overlay to push it further back
-    paint.color = Colors.black.withValues(alpha: 0.25);
+    paint.color = _black25;
     canvas.drawRRect(rrect, paint);
 
-    // Inner shadow on all edges (sunken inset effect)
-    final innerShadowTop = Paint()
-      ..shader = ui.Gradient.linear(
-        Offset(rect.left, rect.top),
-        Offset(rect.left, rect.top + cellSize * 0.25),
-        [Colors.black.withValues(alpha: 0.3), Colors.transparent],
-      );
-    canvas.drawRRect(rrect, innerShadowTop);
+    // Inner shadow on all edges using cached shaders — reuse paint
+    canvas.save();
+    canvas.translate(rect.left, rect.top);
+    final localRRect = rrect.shift(Offset(-rect.left, -rect.top));
 
-    final innerShadowLeft = Paint()
-      ..shader = ui.Gradient.linear(
-        Offset(rect.left, rect.top),
-        Offset(rect.left + cellSize * 0.25, rect.top),
-        [Colors.black.withValues(alpha: 0.15), Colors.transparent],
-      );
-    canvas.drawRRect(rrect, innerShadowLeft);
+    paint.shader = revealedShadowTopShader;
+    canvas.drawRRect(localRRect, paint);
+
+    paint.shader = revealedShadowLeftShader;
+    canvas.drawRRect(localRRect, paint);
+    paint.shader = null;
+
+    canvas.restore();
 
     // Thin dark border to define the cell edge
-    final revealedBorder = Paint()
-      ..color = Colors.black.withValues(alpha: 0.3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.5;
-    canvas.drawRRect(rrect, revealedBorder);
+    paint.color = _black30;
+    paint.style = PaintingStyle.stroke;
+    paint.strokeWidth = 0.5;
+    canvas.drawRRect(rrect, paint);
+    paint.style = PaintingStyle.fill;
 
-    // Draw adjacent mines number
+    // Draw adjacent mines number using cached TextPainter
     if (cell.adjacentMines > 0) {
-      final numColor = _numColor(cell.adjacentMines);
-      final shadowBlur = zoom < 0.7 ? 6.0 * zoom : 6.0;
-      final dropBlur = zoom < 0.7 ? 2.0 * zoom : 2.0;
-      textPainter.text = TextSpan(
-        text: '${cell.adjacentMines}',
-        style: TextStyle(
-          color: numColor,
-          fontSize: cellSize * 0.50,
-          fontWeight: FontWeight.w900,
-          shadows: [
-            Shadow(color: numColor.withValues(alpha: 0.5), blurRadius: shadowBlur),
-            Shadow(
-              color: Colors.black.withValues(alpha: 0.5),
-              blurRadius: dropBlur,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
-      );
-      textPainter.layout();
-      textPainter.paint(
+      final tp = numberPainters[cell.adjacentMines]!;
+      tp.paint(
         canvas,
         Offset(
-          rect.left + (cellSize - textPainter.width) / 2,
-          rect.top + (cellSize - textPainter.height) / 2,
+          rect.left + (cellSize - tp.width) / 2,
+          rect.top + (cellSize - tp.height) / 2,
         ),
       );
     } else {
       // Empty revealed cell — subtle inner dot
-      paint.color = Colors.white.withValues(alpha: 0.03);
+      paint.color = _white03;
       canvas.drawCircle(
         Offset(rect.left + cellSize / 2, rect.top + cellSize / 2),
         1.2,
@@ -1036,36 +1082,34 @@ class _BoardPainter extends CustomPainter {
     canvas.drawRRect(rrect, paint);
 
     // Flag border
-    final flagBorder = Paint()
-      ..color = _flagColor.withValues(alpha: 0.4)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    canvas.drawRRect(rrect, flagBorder);
+    paint.color = _flagColor.withValues(alpha: 0.4);
+    paint.style = PaintingStyle.stroke;
+    paint.strokeWidth = 1.5;
+    canvas.drawRRect(rrect, paint);
 
-    // Draw flag icon — improved design
+    // Draw flag icon
     final cx = x + cellSize / 2;
     final cy = y + cellSize / 2;
 
     // Flag pole
-    final polePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.9)
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+    paint.color = _white90;
+    paint.strokeWidth = 1.8;
+    paint.strokeCap = StrokeCap.round;
     canvas.drawLine(
       Offset(cx - 1, cy - cellSize * 0.25),
       Offset(cx - 1, cy + cellSize * 0.28),
-      polePaint,
+      paint,
     );
 
     // Flag pennant (triangle)
-    final flagPaint = Paint()..color = _flagColor;
+    paint.color = _flagColor;
+    paint.style = PaintingStyle.fill;
     final flagPath = Path()
       ..moveTo(cx - 1, cy - cellSize * 0.25)
       ..lineTo(cx + cellSize * 0.22, cy - cellSize * 0.12)
       ..lineTo(cx - 1, cy)
       ..close();
-    canvas.drawPath(flagPath, flagPaint);
+    canvas.drawPath(flagPath, paint);
 
     // Flag pennant highlight
     final highlightPath = Path()
@@ -1073,25 +1117,25 @@ class _BoardPainter extends CustomPainter {
       ..lineTo(cx + cellSize * 0.12, cy - cellSize * 0.18)
       ..lineTo(cx - 1, cy - cellSize * 0.12)
       ..close();
-    final highlightPaint = Paint()
-      ..color = Color.lerp(
-        _flagColor,
-        Colors.white,
-        0.3,
-      )!.withValues(alpha: 0.5);
-    canvas.drawPath(highlightPath, highlightPaint);
+    paint.color = Color.lerp(
+      _flagColor,
+      Colors.white,
+      0.3,
+    )!.withValues(alpha: 0.5);
+    canvas.drawPath(highlightPath, paint);
 
     // Base of pole (small platform)
-    final basePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.6)
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+    paint.color = _white60;
+    paint.strokeWidth = 2.0;
+    paint.strokeCap = StrokeCap.round;
+    paint.style = PaintingStyle.stroke;
     canvas.drawLine(
       Offset(cx - cellSize * 0.12, cy + cellSize * 0.28),
       Offset(cx + cellSize * 0.1, cy + cellSize * 0.28),
-      basePaint,
+      paint,
     );
+    paint.style = PaintingStyle.fill;
+    paint.strokeCap = StrokeCap.butt;
   }
 
   void _drawDetonatedCell(
@@ -1123,7 +1167,7 @@ class _BoardPainter extends CustomPainter {
     canvas.drawRRect(rrect, glowPaint);
 
     // Mine body (slightly larger circle with shadow)
-    final mineShadow = Paint()..color = Colors.black.withValues(alpha: 0.3);
+    final mineShadow = Paint()..color = _black30;
     canvas.drawCircle(center + const Offset(1, 1), cellSize * 0.16, mineShadow);
 
     final mineBody = Paint()
@@ -1131,7 +1175,7 @@ class _BoardPainter extends CustomPainter {
     canvas.drawCircle(center, cellSize * 0.16, mineBody);
 
     // Inner highlight on mine
-    final mineHighlight = Paint()..color = Colors.white.withValues(alpha: 0.6);
+    final mineHighlight = Paint()..color = _white60;
     canvas.drawCircle(
       center + Offset(-cellSize * 0.04, -cellSize * 0.04),
       cellSize * 0.06,
@@ -1205,6 +1249,9 @@ class _BoardPainter extends CustomPainter {
     return oldDelegate.board != board ||
         oldDelegate.isTargeting != isTargeting ||
         oldDelegate.shimmerPhase != shimmerPhase ||
-        oldDelegate.skin.id != skin.id;
+        oldDelegate.skin.id != skin.id ||
+        oldDelegate.viewportX != viewportX ||
+        oldDelegate.viewportY != viewportY ||
+        oldDelegate.zoomLevel != zoomLevel;
   }
 }

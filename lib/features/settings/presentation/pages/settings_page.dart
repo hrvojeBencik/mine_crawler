@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/extensions/context_extensions.dart';
-import '../../../../core/services/flag_mode_service.dart';
+import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
@@ -24,10 +24,9 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final _soundService = getIt<SoundService>();
+  final _remoteConfig = getIt<RemoteConfigService>();
   late bool _soundEnabled = _soundService.isSoundEnabled;
   late bool _hapticEnabled = HapticService.instance.isEnabled;
-  late bool _tapToChooseFlag =
-      FlagModeService.instance.mode == FlagMode.tapToChoose;
 
   @override
   Widget build(BuildContext context) {
@@ -83,31 +82,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
           const Divider(height: 32),
 
-          // FLAG MODE
-          _buildSectionHeader('FLAG MODE'),
-          SwitchListTile(
-            title: Text(
-              _tapToChooseFlag ? 'Tap to choose action' : 'Long-press to flag',
-            ),
-            subtitle: Text(
-              _tapToChooseFlag
-                  ? 'Tap a cell to pick between revealing it or placing a flag'
-                  : 'Tap to reveal a cell, hold to place a flag',
-            ),
-            secondary: Icon(
-              _tapToChooseFlag
-                  ? Icons.touch_app_rounded
-                  : Icons.back_hand_rounded,
-            ),
-            value: _tapToChooseFlag,
-            onChanged: (v) {
-              setState(() => _tapToChooseFlag = v);
-              FlagModeService.instance.setMode(
-                v ? FlagMode.tapToChoose : FlagMode.longPress,
-              );
-            },
-          ),
-
+          _buildSectionHeader('CUSTOMIZATION'),
           ListTile(
             leading: const Icon(Icons.palette_rounded),
             title: const Text('Cell Skins'),
@@ -136,15 +111,13 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('Privacy Policy'),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-            onTap: () => _openUrl('https://example.com/privacy'),
-            // TODO: Replace with actual privacy policy URL
+            onTap: () => _openUrl(_remoteConfig.privacyPolicyUrl),
           ),
           ListTile(
             leading: const Icon(Icons.description_outlined),
             title: const Text('Terms of Service'),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-            onTap: () => _openUrl('https://example.com/terms'),
-            // TODO: Replace with actual terms URL
+            onTap: () => _openUrl(_remoteConfig.termsOfServiceUrl),
           ),
 
           // DEV OPTIONS (debug only)

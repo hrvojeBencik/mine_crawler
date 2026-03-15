@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/power_up.dart';
 
 part 'game_event.freezed.dart';
 
@@ -43,4 +44,7 @@ abstract class GameEvent with _$GameEvent {
   const factory GameEvent.dismissZoneTransition() = DismissZoneTransition;
   const factory GameEvent.resumeSavedGame() = ResumeSavedGame;
   const factory GameEvent.saveGame() = SaveGame;
+  const factory GameEvent.devAddPowerUp({required PowerUpType powerUpType}) =
+      DevAddPowerUp;
+  const factory GameEvent.devSetHp({required int hp}) = DevSetHp;
 }

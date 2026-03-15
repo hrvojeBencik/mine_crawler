@@ -55,7 +55,7 @@ extension GameEventPatterns on GameEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( StartRun value)?  startRun,TResult Function( StartDailyChallenge value)?  startDailyChallenge,TResult Function( RevealCell value)?  revealCell,TResult Function( ChordReveal value)?  chordReveal,TResult Function( ToggleFlag value)?  toggleFlag,TResult Function( PanViewport value)?  panViewport,TResult Function( ZoomViewport value)?  zoomViewport,TResult Function( SetViewport value)?  setViewport,TResult Function( ActivatePowerUp value)?  activatePowerUp,TResult Function( UsePowerUpOnCell value)?  usePowerUpOnCell,TResult Function( DismissLootPopup value)?  dismissLootPopup,TResult Function( CollectLoot value)?  collectLoot,TResult Function( ContinuePlaying value)?  continuePlaying,TResult Function( PauseGame value)?  pause,TResult Function( ResumeGame value)?  resume,TResult Function( RetryRun value)?  retry,TResult Function( QuitRun value)?  quitRun,TResult Function( DismissMineHitOverlay value)?  dismissMineHitOverlay,TResult Function( DismissZoneTransition value)?  dismissZoneTransition,TResult Function( ResumeSavedGame value)?  resumeSavedGame,TResult Function( SaveGame value)?  saveGame,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( StartRun value)?  startRun,TResult Function( StartDailyChallenge value)?  startDailyChallenge,TResult Function( RevealCell value)?  revealCell,TResult Function( ChordReveal value)?  chordReveal,TResult Function( ToggleFlag value)?  toggleFlag,TResult Function( PanViewport value)?  panViewport,TResult Function( ZoomViewport value)?  zoomViewport,TResult Function( SetViewport value)?  setViewport,TResult Function( ActivatePowerUp value)?  activatePowerUp,TResult Function( UsePowerUpOnCell value)?  usePowerUpOnCell,TResult Function( DismissLootPopup value)?  dismissLootPopup,TResult Function( CollectLoot value)?  collectLoot,TResult Function( ContinuePlaying value)?  continuePlaying,TResult Function( PauseGame value)?  pause,TResult Function( ResumeGame value)?  resume,TResult Function( RetryRun value)?  retry,TResult Function( QuitRun value)?  quitRun,TResult Function( DismissMineHitOverlay value)?  dismissMineHitOverlay,TResult Function( DismissZoneTransition value)?  dismissZoneTransition,TResult Function( ResumeSavedGame value)?  resumeSavedGame,TResult Function( SaveGame value)?  saveGame,TResult Function( DevAddPowerUp value)?  devAddPowerUp,TResult Function( DevSetHp value)?  devSetHp,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case StartRun() when startRun != null:
@@ -79,7 +79,9 @@ return quitRun(_that);case DismissMineHitOverlay() when dismissMineHitOverlay !=
 return dismissMineHitOverlay(_that);case DismissZoneTransition() when dismissZoneTransition != null:
 return dismissZoneTransition(_that);case ResumeSavedGame() when resumeSavedGame != null:
 return resumeSavedGame(_that);case SaveGame() when saveGame != null:
-return saveGame(_that);case _:
+return saveGame(_that);case DevAddPowerUp() when devAddPowerUp != null:
+return devAddPowerUp(_that);case DevSetHp() when devSetHp != null:
+return devSetHp(_that);case _:
   return orElse();
 
 }
@@ -97,7 +99,7 @@ return saveGame(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( StartRun value)  startRun,required TResult Function( StartDailyChallenge value)  startDailyChallenge,required TResult Function( RevealCell value)  revealCell,required TResult Function( ChordReveal value)  chordReveal,required TResult Function( ToggleFlag value)  toggleFlag,required TResult Function( PanViewport value)  panViewport,required TResult Function( ZoomViewport value)  zoomViewport,required TResult Function( SetViewport value)  setViewport,required TResult Function( ActivatePowerUp value)  activatePowerUp,required TResult Function( UsePowerUpOnCell value)  usePowerUpOnCell,required TResult Function( DismissLootPopup value)  dismissLootPopup,required TResult Function( CollectLoot value)  collectLoot,required TResult Function( ContinuePlaying value)  continuePlaying,required TResult Function( PauseGame value)  pause,required TResult Function( ResumeGame value)  resume,required TResult Function( RetryRun value)  retry,required TResult Function( QuitRun value)  quitRun,required TResult Function( DismissMineHitOverlay value)  dismissMineHitOverlay,required TResult Function( DismissZoneTransition value)  dismissZoneTransition,required TResult Function( ResumeSavedGame value)  resumeSavedGame,required TResult Function( SaveGame value)  saveGame,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( StartRun value)  startRun,required TResult Function( StartDailyChallenge value)  startDailyChallenge,required TResult Function( RevealCell value)  revealCell,required TResult Function( ChordReveal value)  chordReveal,required TResult Function( ToggleFlag value)  toggleFlag,required TResult Function( PanViewport value)  panViewport,required TResult Function( ZoomViewport value)  zoomViewport,required TResult Function( SetViewport value)  setViewport,required TResult Function( ActivatePowerUp value)  activatePowerUp,required TResult Function( UsePowerUpOnCell value)  usePowerUpOnCell,required TResult Function( DismissLootPopup value)  dismissLootPopup,required TResult Function( CollectLoot value)  collectLoot,required TResult Function( ContinuePlaying value)  continuePlaying,required TResult Function( PauseGame value)  pause,required TResult Function( ResumeGame value)  resume,required TResult Function( RetryRun value)  retry,required TResult Function( QuitRun value)  quitRun,required TResult Function( DismissMineHitOverlay value)  dismissMineHitOverlay,required TResult Function( DismissZoneTransition value)  dismissZoneTransition,required TResult Function( ResumeSavedGame value)  resumeSavedGame,required TResult Function( SaveGame value)  saveGame,required TResult Function( DevAddPowerUp value)  devAddPowerUp,required TResult Function( DevSetHp value)  devSetHp,}){
 final _that = this;
 switch (_that) {
 case StartRun():
@@ -121,7 +123,9 @@ return quitRun(_that);case DismissMineHitOverlay():
 return dismissMineHitOverlay(_that);case DismissZoneTransition():
 return dismissZoneTransition(_that);case ResumeSavedGame():
 return resumeSavedGame(_that);case SaveGame():
-return saveGame(_that);case _:
+return saveGame(_that);case DevAddPowerUp():
+return devAddPowerUp(_that);case DevSetHp():
+return devSetHp(_that);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -138,7 +142,7 @@ return saveGame(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( StartRun value)?  startRun,TResult? Function( StartDailyChallenge value)?  startDailyChallenge,TResult? Function( RevealCell value)?  revealCell,TResult? Function( ChordReveal value)?  chordReveal,TResult? Function( ToggleFlag value)?  toggleFlag,TResult? Function( PanViewport value)?  panViewport,TResult? Function( ZoomViewport value)?  zoomViewport,TResult? Function( SetViewport value)?  setViewport,TResult? Function( ActivatePowerUp value)?  activatePowerUp,TResult? Function( UsePowerUpOnCell value)?  usePowerUpOnCell,TResult? Function( DismissLootPopup value)?  dismissLootPopup,TResult? Function( CollectLoot value)?  collectLoot,TResult? Function( ContinuePlaying value)?  continuePlaying,TResult? Function( PauseGame value)?  pause,TResult? Function( ResumeGame value)?  resume,TResult? Function( RetryRun value)?  retry,TResult? Function( QuitRun value)?  quitRun,TResult? Function( DismissMineHitOverlay value)?  dismissMineHitOverlay,TResult? Function( DismissZoneTransition value)?  dismissZoneTransition,TResult? Function( ResumeSavedGame value)?  resumeSavedGame,TResult? Function( SaveGame value)?  saveGame,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( StartRun value)?  startRun,TResult? Function( StartDailyChallenge value)?  startDailyChallenge,TResult? Function( RevealCell value)?  revealCell,TResult? Function( ChordReveal value)?  chordReveal,TResult? Function( ToggleFlag value)?  toggleFlag,TResult? Function( PanViewport value)?  panViewport,TResult? Function( ZoomViewport value)?  zoomViewport,TResult? Function( SetViewport value)?  setViewport,TResult? Function( ActivatePowerUp value)?  activatePowerUp,TResult? Function( UsePowerUpOnCell value)?  usePowerUpOnCell,TResult? Function( DismissLootPopup value)?  dismissLootPopup,TResult? Function( CollectLoot value)?  collectLoot,TResult? Function( ContinuePlaying value)?  continuePlaying,TResult? Function( PauseGame value)?  pause,TResult? Function( ResumeGame value)?  resume,TResult? Function( RetryRun value)?  retry,TResult? Function( QuitRun value)?  quitRun,TResult? Function( DismissMineHitOverlay value)?  dismissMineHitOverlay,TResult? Function( DismissZoneTransition value)?  dismissZoneTransition,TResult? Function( ResumeSavedGame value)?  resumeSavedGame,TResult? Function( SaveGame value)?  saveGame,TResult? Function( DevAddPowerUp value)?  devAddPowerUp,TResult? Function( DevSetHp value)?  devSetHp,}){
 final _that = this;
 switch (_that) {
 case StartRun() when startRun != null:
@@ -162,7 +166,9 @@ return quitRun(_that);case DismissMineHitOverlay() when dismissMineHitOverlay !=
 return dismissMineHitOverlay(_that);case DismissZoneTransition() when dismissZoneTransition != null:
 return dismissZoneTransition(_that);case ResumeSavedGame() when resumeSavedGame != null:
 return resumeSavedGame(_that);case SaveGame() when saveGame != null:
-return saveGame(_that);case _:
+return saveGame(_that);case DevAddPowerUp() when devAddPowerUp != null:
+return devAddPowerUp(_that);case DevSetHp() when devSetHp != null:
+return devSetHp(_that);case _:
   return null;
 
 }
@@ -179,7 +185,7 @@ return saveGame(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int? seed,  ClassicSize? classicSize)?  startRun,TResult Function( DateTime date)?  startDailyChallenge,TResult Function( int row,  int col)?  revealCell,TResult Function( int row,  int col)?  chordReveal,TResult Function( int row,  int col)?  toggleFlag,TResult Function( double dx,  double dy)?  panViewport,TResult Function( double zoomDelta)?  zoomViewport,TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult Function( int slotIndex)?  activatePowerUp,TResult Function( int row,  int col)?  usePowerUpOnCell,TResult Function()?  dismissLootPopup,TResult Function()?  collectLoot,TResult Function()?  continuePlaying,TResult Function()?  pause,TResult Function()?  resume,TResult Function()?  retry,TResult Function()?  quitRun,TResult Function()?  dismissMineHitOverlay,TResult Function()?  dismissZoneTransition,TResult Function()?  resumeSavedGame,TResult Function()?  saveGame,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int? seed,  ClassicSize? classicSize)?  startRun,TResult Function( DateTime date)?  startDailyChallenge,TResult Function( int row,  int col)?  revealCell,TResult Function( int row,  int col)?  chordReveal,TResult Function( int row,  int col)?  toggleFlag,TResult Function( double dx,  double dy)?  panViewport,TResult Function( double zoomDelta)?  zoomViewport,TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult Function( int slotIndex)?  activatePowerUp,TResult Function( int row,  int col)?  usePowerUpOnCell,TResult Function()?  dismissLootPopup,TResult Function()?  collectLoot,TResult Function()?  continuePlaying,TResult Function()?  pause,TResult Function()?  resume,TResult Function()?  retry,TResult Function()?  quitRun,TResult Function()?  dismissMineHitOverlay,TResult Function()?  dismissZoneTransition,TResult Function()?  resumeSavedGame,TResult Function()?  saveGame,TResult Function( PowerUpType powerUpType)?  devAddPowerUp,TResult Function( int hp)?  devSetHp,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case StartRun() when startRun != null:
 return startRun(_that.seed,_that.classicSize);case StartDailyChallenge() when startDailyChallenge != null:
@@ -202,7 +208,9 @@ return quitRun();case DismissMineHitOverlay() when dismissMineHitOverlay != null
 return dismissMineHitOverlay();case DismissZoneTransition() when dismissZoneTransition != null:
 return dismissZoneTransition();case ResumeSavedGame() when resumeSavedGame != null:
 return resumeSavedGame();case SaveGame() when saveGame != null:
-return saveGame();case _:
+return saveGame();case DevAddPowerUp() when devAddPowerUp != null:
+return devAddPowerUp(_that.powerUpType);case DevSetHp() when devSetHp != null:
+return devSetHp(_that.hp);case _:
   return orElse();
 
 }
@@ -220,7 +228,7 @@ return saveGame();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int? seed,  ClassicSize? classicSize)  startRun,required TResult Function( DateTime date)  startDailyChallenge,required TResult Function( int row,  int col)  revealCell,required TResult Function( int row,  int col)  chordReveal,required TResult Function( int row,  int col)  toggleFlag,required TResult Function( double dx,  double dy)  panViewport,required TResult Function( double zoomDelta)  zoomViewport,required TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)  setViewport,required TResult Function( int slotIndex)  activatePowerUp,required TResult Function( int row,  int col)  usePowerUpOnCell,required TResult Function()  dismissLootPopup,required TResult Function()  collectLoot,required TResult Function()  continuePlaying,required TResult Function()  pause,required TResult Function()  resume,required TResult Function()  retry,required TResult Function()  quitRun,required TResult Function()  dismissMineHitOverlay,required TResult Function()  dismissZoneTransition,required TResult Function()  resumeSavedGame,required TResult Function()  saveGame,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int? seed,  ClassicSize? classicSize)  startRun,required TResult Function( DateTime date)  startDailyChallenge,required TResult Function( int row,  int col)  revealCell,required TResult Function( int row,  int col)  chordReveal,required TResult Function( int row,  int col)  toggleFlag,required TResult Function( double dx,  double dy)  panViewport,required TResult Function( double zoomDelta)  zoomViewport,required TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)  setViewport,required TResult Function( int slotIndex)  activatePowerUp,required TResult Function( int row,  int col)  usePowerUpOnCell,required TResult Function()  dismissLootPopup,required TResult Function()  collectLoot,required TResult Function()  continuePlaying,required TResult Function()  pause,required TResult Function()  resume,required TResult Function()  retry,required TResult Function()  quitRun,required TResult Function()  dismissMineHitOverlay,required TResult Function()  dismissZoneTransition,required TResult Function()  resumeSavedGame,required TResult Function()  saveGame,required TResult Function( PowerUpType powerUpType)  devAddPowerUp,required TResult Function( int hp)  devSetHp,}) {final _that = this;
 switch (_that) {
 case StartRun():
 return startRun(_that.seed,_that.classicSize);case StartDailyChallenge():
@@ -243,7 +251,9 @@ return quitRun();case DismissMineHitOverlay():
 return dismissMineHitOverlay();case DismissZoneTransition():
 return dismissZoneTransition();case ResumeSavedGame():
 return resumeSavedGame();case SaveGame():
-return saveGame();case _:
+return saveGame();case DevAddPowerUp():
+return devAddPowerUp(_that.powerUpType);case DevSetHp():
+return devSetHp(_that.hp);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -260,7 +270,7 @@ return saveGame();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int? seed,  ClassicSize? classicSize)?  startRun,TResult? Function( DateTime date)?  startDailyChallenge,TResult? Function( int row,  int col)?  revealCell,TResult? Function( int row,  int col)?  chordReveal,TResult? Function( int row,  int col)?  toggleFlag,TResult? Function( double dx,  double dy)?  panViewport,TResult? Function( double zoomDelta)?  zoomViewport,TResult? Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult? Function( int slotIndex)?  activatePowerUp,TResult? Function( int row,  int col)?  usePowerUpOnCell,TResult? Function()?  dismissLootPopup,TResult? Function()?  collectLoot,TResult? Function()?  continuePlaying,TResult? Function()?  pause,TResult? Function()?  resume,TResult? Function()?  retry,TResult? Function()?  quitRun,TResult? Function()?  dismissMineHitOverlay,TResult? Function()?  dismissZoneTransition,TResult? Function()?  resumeSavedGame,TResult? Function()?  saveGame,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int? seed,  ClassicSize? classicSize)?  startRun,TResult? Function( DateTime date)?  startDailyChallenge,TResult? Function( int row,  int col)?  revealCell,TResult? Function( int row,  int col)?  chordReveal,TResult? Function( int row,  int col)?  toggleFlag,TResult? Function( double dx,  double dy)?  panViewport,TResult? Function( double zoomDelta)?  zoomViewport,TResult? Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult? Function( int slotIndex)?  activatePowerUp,TResult? Function( int row,  int col)?  usePowerUpOnCell,TResult? Function()?  dismissLootPopup,TResult? Function()?  collectLoot,TResult? Function()?  continuePlaying,TResult? Function()?  pause,TResult? Function()?  resume,TResult? Function()?  retry,TResult? Function()?  quitRun,TResult? Function()?  dismissMineHitOverlay,TResult? Function()?  dismissZoneTransition,TResult? Function()?  resumeSavedGame,TResult? Function()?  saveGame,TResult? Function( PowerUpType powerUpType)?  devAddPowerUp,TResult? Function( int hp)?  devSetHp,}) {final _that = this;
 switch (_that) {
 case StartRun() when startRun != null:
 return startRun(_that.seed,_that.classicSize);case StartDailyChallenge() when startDailyChallenge != null:
@@ -283,7 +293,9 @@ return quitRun();case DismissMineHitOverlay() when dismissMineHitOverlay != null
 return dismissMineHitOverlay();case DismissZoneTransition() when dismissZoneTransition != null:
 return dismissZoneTransition();case ResumeSavedGame() when resumeSavedGame != null:
 return resumeSavedGame();case SaveGame() when saveGame != null:
-return saveGame();case _:
+return saveGame();case DevAddPowerUp() when devAddPowerUp != null:
+return devAddPowerUp(_that.powerUpType);case DevSetHp() when devSetHp != null:
+return devSetHp(_that.hp);case _:
   return null;
 
 }
@@ -1322,5 +1334,137 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class DevAddPowerUp implements GameEvent {
+  const DevAddPowerUp({required this.powerUpType});
+  
+
+ final  PowerUpType powerUpType;
+
+/// Create a copy of GameEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DevAddPowerUpCopyWith<DevAddPowerUp> get copyWith => _$DevAddPowerUpCopyWithImpl<DevAddPowerUp>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DevAddPowerUp&&(identical(other.powerUpType, powerUpType) || other.powerUpType == powerUpType));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,powerUpType);
+
+@override
+String toString() {
+  return 'GameEvent.devAddPowerUp(powerUpType: $powerUpType)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DevAddPowerUpCopyWith<$Res> implements $GameEventCopyWith<$Res> {
+  factory $DevAddPowerUpCopyWith(DevAddPowerUp value, $Res Function(DevAddPowerUp) _then) = _$DevAddPowerUpCopyWithImpl;
+@useResult
+$Res call({
+ PowerUpType powerUpType
+});
+
+
+
+
+}
+/// @nodoc
+class _$DevAddPowerUpCopyWithImpl<$Res>
+    implements $DevAddPowerUpCopyWith<$Res> {
+  _$DevAddPowerUpCopyWithImpl(this._self, this._then);
+
+  final DevAddPowerUp _self;
+  final $Res Function(DevAddPowerUp) _then;
+
+/// Create a copy of GameEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? powerUpType = null,}) {
+  return _then(DevAddPowerUp(
+powerUpType: null == powerUpType ? _self.powerUpType : powerUpType // ignore: cast_nullable_to_non_nullable
+as PowerUpType,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class DevSetHp implements GameEvent {
+  const DevSetHp({required this.hp});
+  
+
+ final  int hp;
+
+/// Create a copy of GameEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DevSetHpCopyWith<DevSetHp> get copyWith => _$DevSetHpCopyWithImpl<DevSetHp>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DevSetHp&&(identical(other.hp, hp) || other.hp == hp));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,hp);
+
+@override
+String toString() {
+  return 'GameEvent.devSetHp(hp: $hp)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DevSetHpCopyWith<$Res> implements $GameEventCopyWith<$Res> {
+  factory $DevSetHpCopyWith(DevSetHp value, $Res Function(DevSetHp) _then) = _$DevSetHpCopyWithImpl;
+@useResult
+$Res call({
+ int hp
+});
+
+
+
+
+}
+/// @nodoc
+class _$DevSetHpCopyWithImpl<$Res>
+    implements $DevSetHpCopyWith<$Res> {
+  _$DevSetHpCopyWithImpl(this._self, this._then);
+
+  final DevSetHp _self;
+  final $Res Function(DevSetHp) _then;
+
+/// Create a copy of GameEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? hp = null,}) {
+  return _then(DevSetHp(
+hp: null == hp ? _self.hp : hp // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
 
 // dart format on

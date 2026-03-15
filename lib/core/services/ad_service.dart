@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:injectable/injectable.dart';
 import '../constants/app_constants.dart';
@@ -62,27 +63,50 @@ class AdService {
     _loadInterstitialAd();
   }
 
-  BannerAd? createBannerAd() {
+  BannerAd? createBannerAd({VoidCallback? onAdLoaded}) {
     if (!_initialized) return null;
     return BannerAd(
       adUnitId: _bannerAdId,
       size: AdSize.banner,
       request: const AdRequest(),
-      listener: BannerAdListener(onAdFailedToLoad: (ad, error) => ad.dispose()),
+      listener: BannerAdListener(
+        onAdLoaded: (_) => onAdLoaded?.call(),
+        onAdFailedToLoad: (ad, error) => ad.dispose(),
+      ),
     )..load();
   }
 
-  /// Load and show a rewarded ad (e.g., continue run, starter loot)
-  void loadRewardedAd({required void Function() onRewarded}) {
-    if (!_initialized) return;
+  /// Load and show a rewarded ad (e.g., continue run after game over)
+  void loadRewardedAd({
+    required VoidCallback onRewarded,
+    VoidCallback? onFailed,
+  }) {
+    if (!_initialized) {
+      onFailed?.call();
+      return;
+    }
     RewardedAd.load(
       adUnitId: _rewardedAdId,
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: (ad) {
-          ad.show(onUserEarnedReward: (_, _) => onRewarded());
+          bool rewarded = false;
+          ad.fullScreenContentCallback = FullScreenContentCallback(
+            onAdDismissedFullScreenContent: (ad) {
+              ad.dispose();
+              if (!rewarded) onFailed?.call();
+            },
+            onAdFailedToShowFullScreenContent: (ad, error) {
+              ad.dispose();
+              onFailed?.call();
+            },
+          );
+          ad.show(onUserEarnedReward: (_, _) {
+            rewarded = true;
+            onRewarded();
+          });
         },
-        onAdFailedToLoad: (_) {},
+        onAdFailedToLoad: (_) => onFailed?.call(),
       ),
     );
   }

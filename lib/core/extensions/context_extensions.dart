@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_toast.dart';
+
 extension BuildContextX on BuildContext {
   ThemeData get theme => Theme.of(this);
   TextTheme get textTheme => Theme.of(this).textTheme;
@@ -11,6 +13,6 @@ extension BuildContextX on BuildContext {
   bool get isSmallScreen => screenWidth < 380;
 
   void showSnack(String message) {
-    ScaffoldMessenger.of(this).showSnackBar(SnackBar(content: Text(message)));
+    AppToast.info(this, message);
   }
 }

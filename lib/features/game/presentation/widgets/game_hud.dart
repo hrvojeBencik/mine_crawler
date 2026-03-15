@@ -8,6 +8,7 @@ import '../../domain/engine/game_engine.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/player_state.dart';
 import '../bloc/game_bloc.dart';
+import '../bloc/game_event.dart';
 import '../bloc/game_state.dart';
 
 class GameHud extends StatelessWidget {
@@ -17,7 +18,14 @@ class GameHud extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<GameBloc, GameState>(
       buildWhen: (prev, curr) =>
-          prev.player != curr.player || prev.board != curr.board,
+          prev.player != curr.player ||
+          prev.classicSize != curr.classicSize ||
+          prev.isDailyChallenge != curr.isDailyChallenge ||
+          prev.dailyChallengeGoal != curr.dailyChallengeGoal ||
+          prev.board?.boardRows != curr.board?.boardRows ||
+          prev.board?.minesRemoved != curr.board?.minesRemoved ||
+          prev.board?.spawnRow != curr.board?.spawnRow ||
+          prev.board?.spawnCol != curr.board?.spawnCol,
       builder: (context, state) {
         final player = state.player;
         final zone = state.board != null
@@ -56,19 +64,47 @@ class GameHud extends StatelessWidget {
                           maxHp: player.maxHp,
                           shieldActive: player.shieldActive,
                         ),
-                        const Spacer(),
-                        // Score
-                        _ScoreDisplay(
-                          score: player.score,
-                          doubleActive: player.doubleScoreRemaining > 0,
-                          doubleRemaining: player.doubleScoreRemaining,
+                        const SizedBox(width: 8),
+                        // Score (flexible to prevent overflow)
+                        Flexible(
+                          child: Center(
+                            child: _ScoreDisplay(
+                              score: player.score,
+                              doubleActive:
+                                  player.doubleScoreRemaining > 0,
+                              doubleRemaining:
+                                  player.doubleScoreRemaining,
+                            ),
+                          ),
                         ),
-                        const Spacer(),
-                        // Coins + Loot + Streak
+                        const SizedBox(width: 8),
+                        // Coins + Streak
                         _RightInfo(
                           coins: player.coinsEarned,
-                          loot: player.lootCollected,
                           streak: player.streak,
+                        ),
+                        const SizedBox(width: 10),
+                        // Pause button
+                        GestureDetector(
+                          onTap: () => context.read<GameBloc>().add(
+                            const PauseGame(),
+                          ),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.1),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.pause_rounded,
+                              size: 16,
+                              color: Colors.white.withValues(alpha: 0.7),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -76,99 +112,134 @@ class GameHud extends StatelessWidget {
                 ),
               ),
             ),
-            // Zone indicator pill
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    biome.primaryColor.withValues(alpha: 0.7),
-                    biome.primaryColor.withValues(alpha: 0.4),
+            // Mines remaining counter for finite classic boards
+            if (state.isFiniteBoard && state.classicConfig != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFFFF5252).withValues(alpha: 0.5),
+                      const Color(0xFFFF5252).withValues(alpha: 0.25),
+                    ],
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.dangerous_rounded,
+                      size: 14,
+                      color: Colors.white.withValues(alpha: 0.9),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'MINES LEFT: ${(state.classicConfig!.mineCount - (state.board?.minesRemoved ?? 0) - player.flagsPlaced).clamp(0, state.classicConfig!.mineCount)}',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.95),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    biome.icon,
-                    size: 13,
-                    color: Colors.white.withValues(alpha: 0.9),
+            // Zone indicator pill — hide for finite classic boards
+            if (!state.isFiniteBoard)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      biome.primaryColor.withValues(alpha: 0.7),
+                      biome.primaryColor.withValues(alpha: 0.4),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    biome.name.toUpperCase(),
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.95),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      biome.icon,
+                      size: 13,
+                      color: Colors.white.withValues(alpha: 0.9),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '\u00d7${biome.scoreMultiplier}',
+                    const SizedBox(width: 6),
+                    Text(
+                      biome.name.toUpperCase(),
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: 10,
+                        color: Colors.white.withValues(alpha: 0.95),
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
                       ),
                     ),
-                  ),
-                  // Daily challenge goal progress (compact pill)
-                  if (state.isDailyChallenge &&
-                      state.dailyChallengeGoal != null) ...[
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: state.dailyChallengeGoal!.type.color.withValues(alpha: 0.25),
+                        color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: state.dailyChallengeGoal!.type.color.withValues(alpha: 0.4),
-                          width: 1,
+                      ),
+                      child: Text(
+                        '\u00d7${biome.scoreMultiplier}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            state.dailyChallengeGoal!.type.icon,
-                            size: 10,
-                            color: Colors.white.withValues(alpha: 0.95),
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            state.dailyChallengeGoal!.formatProgress(
-                              _goalProgress(state, player),
-                            ),
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.95),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
+                    // Daily challenge goal progress (compact pill)
+                    if (state.isDailyChallenge &&
+                        state.dailyChallengeGoal != null) ...[
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: state.dailyChallengeGoal!.type.color.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: state.dailyChallengeGoal!.type.color.withValues(alpha: 0.4),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              state.dailyChallengeGoal!.type.icon,
+                              size: 10,
+                              color: Colors.white.withValues(alpha: 0.95),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              state.dailyChallengeGoal!.formatProgress(
+                                _goalProgress(state, player),
+                              ),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.95),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
             // Daily challenge goal banner
             if (state.isDailyChallenge &&
                 state.dailyChallengeGoal != null)
@@ -269,51 +340,49 @@ class _ScoreDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (doubleActive) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                margin: const EdgeInsets.only(right: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: AppColors.secondary.withValues(alpha: 0.4),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  '\u00d72 ($doubleRemaining)',
-                  style: const TextStyle(
-                    color: AppColors.secondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (doubleActive) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: AppColors.secondary.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: AppColors.secondary.withValues(alpha: 0.4),
+                  width: 1,
                 ),
               ),
-            ],
-            Text(
-              _formatScore(score),
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                shadows: [
-                  Shadow(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    blurRadius: 8,
-                  ),
-                ],
+              child: Text(
+                '\u00d72 ($doubleRemaining)',
+                style: const TextStyle(
+                  color: AppColors.secondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
-        ),
-      ],
+          Text(
+            _formatScore(score),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              shadows: [
+                Shadow(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -329,12 +398,10 @@ class _ScoreDisplay extends StatelessWidget {
 
 class _RightInfo extends StatelessWidget {
   final int coins;
-  final int loot;
   final int streak;
 
   const _RightInfo({
     required this.coins,
-    required this.loot,
     required this.streak,
   });
 
@@ -377,33 +444,6 @@ class _RightInfo extends StatelessWidget {
           ),
           const SizedBox(width: 6),
         ],
-        // Loot counter
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.surface.withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.inventory_2_rounded,
-                size: 14,
-                color: AppColors.textSecondary.withValues(alpha: 0.8),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$loot',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
         // Streak indicator
         if (streak >= 5) ...[
           const SizedBox(width: 6),

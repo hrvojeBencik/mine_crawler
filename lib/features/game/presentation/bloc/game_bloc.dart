@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/rate_app_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../achievements/data/datasources/achievements_local_datasource.dart';
@@ -40,6 +41,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final LeaderboardRepository _leaderboardRepository;
   final AuthRepository _authRepository;
   final CoinsLocalDataSource _coinsSource;
+  final AdService _adService;
   Timer? _mineHitTimer;
   Timer? _zoneTransitionTimer;
 
@@ -52,6 +54,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this._leaderboardRepository,
     this._authRepository,
     this._coinsSource,
+    this._adService,
   ) : super(const GameState()) {
     on<StartRun>(_onStartRun);
     on<StartDailyChallenge>(_onStartDailyChallenge);
@@ -74,12 +77,30 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     on<DismissMineHitOverlay>(_onDismissMineHit);
     on<DismissZoneTransition>(_onDismissZoneTransition);
     on<SaveGame>(_onSaveGame);
+    on<DevAddPowerUp>(_onDevAddPowerUp);
+    on<DevSetHp>(_onDevSetHp);
   }
 
   @override
   Future<void> close() {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
+
+    // Auto-save on bloc dispose if game is still in progress
+    if ((state.status == GameStatus.playing ||
+            state.status == GameStatus.paused) &&
+        state.board != null) {
+      _gameSaveSource.saveGame(
+        seed: state.seed,
+        isDailyChallenge: state.isDailyChallenge,
+        runStartTime: state.runStartTime ?? DateTime.now(),
+        canContinue: state.canContinue,
+        continueCount: state.continueCount,
+        player: state.player,
+        board: state.board!,
+      );
+    }
+
     return super.close();
   }
 
@@ -120,7 +141,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         player: player,
         seed: seed,
         runStartTime: DateTime.now(),
-        canContinue: classicSize == null,
+        canContinue: true,
         classicSize: classicSize,
       ),
     );
@@ -464,20 +485,53 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   void _onSetViewport(SetViewport event, Emitter<GameState> emit) {
     if (state.board == null) return;
-    emit(
-      state.copyWith(
-        board: state.board!.copyWith(
-          viewportX: event.viewportX,
-          viewportY: event.viewportY,
-          zoomLevel: event.zoomLevel.clamp(0.5, 2.0),
-          screenWidth: event.screenWidth > 0
-              ? event.screenWidth
-              : state.board!.screenWidth,
-          screenHeight: event.screenHeight > 0
-              ? event.screenHeight
-              : state.board!.screenHeight,
-        ),
-      ),
+    var board = state.board!.copyWith(
+      viewportX: event.viewportX,
+      viewportY: event.viewportY,
+      zoomLevel: event.zoomLevel.clamp(0.5, 2.0),
+      screenWidth: event.screenWidth > 0
+          ? event.screenWidth
+          : state.board!.screenWidth,
+      screenHeight: event.screenHeight > 0
+          ? event.screenHeight
+          : state.board!.screenHeight,
+    );
+
+    // Prune far-away chunks to prevent unbounded memory growth.
+    // Keep chunks within ~5 chunk-widths of the viewport center.
+    if (!state.isFiniteBoard && board.chunks.length > 40) {
+      board = _pruneDistantChunks(board);
+    }
+
+    emit(state.copyWith(board: board));
+  }
+
+  /// Remove chunks far from the current viewport center to cap memory.
+  Board _pruneDistantChunks(Board board) {
+    const effectiveSize = 42.0; // cellSize + gap
+    const cs = GameEngine.chunkSize;
+    final centerWorldX = board.viewportX +
+        board.screenWidth / (2 * board.zoomLevel);
+    final centerWorldY = board.viewportY +
+        board.screenHeight / (2 * board.zoomLevel);
+    final centerChunkX = (centerWorldY / (effectiveSize * cs)).floor();
+    final centerChunkY = (centerWorldX / (effectiveSize * cs)).floor();
+
+    const maxChunkDist = 5;
+    final pruned = Map<String, dynamic>.from(board.chunks);
+    pruned.removeWhere((key, _) {
+      final parts = key.split(',');
+      if (parts.length != 2) return false;
+      final cx = int.tryParse(parts[0]) ?? 0;
+      final cy = int.tryParse(parts[1]) ?? 0;
+      final dx = (cx - centerChunkX).abs();
+      final dy = (cy - centerChunkY).abs();
+      return dx > maxChunkDist || dy > maxChunkDist;
+    });
+
+    if (pruned.length == board.chunks.length) return board;
+    return board.copyWith(
+      chunks: Map.from(pruned),
     );
   }
 
@@ -658,6 +712,27 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     );
   }
 
+  // ─── DEV TOOLS ──────────────────────────────────────────────
+
+  void _onDevAddPowerUp(DevAddPowerUp event, Emitter<GameState> emit) {
+    if (!kDebugMode || state.status != GameStatus.playing) return;
+    final newPowerUp = PowerUp(type: event.powerUpType);
+    final powerUps = [...state.player.powerUps];
+    if (powerUps.length >= 3) {
+      powerUps.removeAt(0);
+    }
+    powerUps.add(newPowerUp);
+    emit(state.copyWith(player: state.player.copyWith(powerUps: powerUps)));
+  }
+
+  void _onDevSetHp(DevSetHp event, Emitter<GameState> emit) {
+    if (!kDebugMode || state.status != GameStatus.playing) return;
+    final hp = event.hp.clamp(1, 10);
+    emit(state.copyWith(
+      player: state.player.copyWith(hp: hp, maxHp: max(hp, state.player.maxHp)),
+    ));
+  }
+
   // ─── HELPERS ──────────────────────────────────────────────────
 
   /// Check if a cell is reachable — the cell's zone must be unlocked.
@@ -679,10 +754,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   /// Check if all safe cells on a finite classic board have been revealed.
+  /// Accounts for mines removed by first-click safety (which become safe cells).
   bool _isClassicBoardCleared(PlayerState player) {
-    if (!state.isFiniteBoard) return false;
+    if (!state.isFiniteBoard || state.board == null) return false;
     final config = state.classicConfig!;
-    return player.cellsRevealed >= config.safeCellCount;
+    final adjustedSafeCells = config.safeCellCount + state.board!.minesRemoved;
+    return player.cellsRevealed >= adjustedSafeCells;
   }
 
   bool _isDailyChallengeComplete(PlayerState player) {
@@ -782,6 +859,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     }
 
     _updateAchievements(summary);
+
+    // Show interstitial ad every N runs (non-premium only)
+    _adService.onRunCompleted(isPremium: false);
   }
 
   /// Submit score to Firestore leaderboard (fire-and-forget).

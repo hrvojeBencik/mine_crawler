@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../app/di.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../data/datasources/skins_local_datasource.dart';
 import '../../domain/entities/cell_skin.dart';
 
@@ -46,16 +47,8 @@ class _SkinsPageState extends State<SkinsPage> {
     final success = await _datasource.purchaseSkin(skin.id);
     if (!success) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Not enough coins!'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        AppToast.error(context, 'Not enough coins!',
+            icon: Icons.monetization_on_rounded);
       }
       return;
     }
@@ -64,22 +57,7 @@ class _SkinsPageState extends State<SkinsPage> {
     setState(_refresh);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-              Text('${skin.name} unlocked!'),
-            ],
-          ),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      );
+      AppToast.success(context, '${skin.name} unlocked!');
     }
   }
 
@@ -99,7 +77,11 @@ class _SkinsPageState extends State<SkinsPage> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _CellPreview(skin: skin, isUnlocked: true),
+            SizedBox(
+              width: 120,
+              height: 120,
+              child: _CellPreview(skin: skin, isUnlocked: true),
+            ),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

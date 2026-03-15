@@ -15,6 +15,14 @@ class OnboardingLocalDataSource {
     await _box.put('tutorial_completed_$tutorialId', true);
   }
 
+  bool hasSeenLoot(String lootName) {
+    return _box.get('loot_seen_$lootName', defaultValue: false) as bool;
+  }
+
+  Future<void> markLootSeen(String lootName) async {
+    await _box.put('loot_seen_$lootName', true);
+  }
+
   Future<void> resetTutorials() async {
     final keys = _box.keys.where(
       (k) => k.toString().startsWith('tutorial_completed_'),

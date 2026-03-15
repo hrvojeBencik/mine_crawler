@@ -18,4 +18,10 @@ abstract class LeaderboardRepository {
     required String uid,
     int limit = 10,
   });
+
+  /// Updates the username on all leaderboard entries for a given user.
+  Future<void> updateUsername({
+    required String uid,
+    required String newUsername,
+  });
 }

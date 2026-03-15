@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart';
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'Mine Crawler';
-  static const String appVersion = '0.1.0';
+  static const String appName = 'MineCrawler';
+  static const String appVersion = '1.0.0';
 
   // Hive box names
   static const String hiveGameStateBox = 'game_state';
@@ -18,28 +18,27 @@ class AppConstants {
   static const String revenueCatEntitlementId = 'Mine Crawler Pro';
 
   // AdMob IDs — debug IDs used automatically in debug mode
-  // TODO: Replace production IDs with your AdMob unit IDs
   static const String adMobBannerIdAndroid = kDebugMode
       ? 'ca-app-pub-3940256099942544/9214589741'
-      : 'YOUR_ADMOB_BANNER_ANDROID';
+      : 'ca-app-pub-7471321356104495/6956034665';
 
   static const String adMobBannerIdIos = kDebugMode
       ? 'ca-app-pub-3940256099942544/2435281174'
-      : 'YOUR_ADMOB_BANNER_IOS';
+      : 'ca-app-pub-7471321356104495/3792517994';
 
   static const String adMobInterstitialIdAndroid = kDebugMode
       ? 'ca-app-pub-3940256099942544/1033173712'
-      : 'YOUR_ADMOB_INTERSTITIAL_ANDROID';
+      : 'ca-app-pub-7471321356104495/8185355857';
 
   static const String adMobInterstitialIdIos = kDebugMode
       ? 'ca-app-pub-3940256099942544/4411468910'
-      : 'YOUR_ADMOB_INTERSTITIAL_IOS';
+      : 'ca-app-pub-7471321356104495/2815677352';
 
   static const String adMobRewardedIdAndroid = kDebugMode
       ? 'ca-app-pub-3940256099942544/5224354917'
-      : 'YOUR_ADMOB_REWARDED_ANDROID';
+      : 'ca-app-pub-7471321356104495/6754922363';
 
   static const String adMobRewardedIdIos = kDebugMode
       ? 'ca-app-pub-3940256099942544/1712485313'
-      : 'YOUR_ADMOB_REWARDED_IOS';
+      : 'ca-app-pub-7471321356104495/2653827571';
 }

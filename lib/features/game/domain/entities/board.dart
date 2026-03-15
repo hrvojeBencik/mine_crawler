@@ -17,5 +17,7 @@ abstract class Board with _$Board {
     // For finite classic boards: 0 means infinite
     @Default(0) int boardRows,
     @Default(0) int boardCols,
+    // Mines removed by first-click safety (adjusts win condition)
+    @Default(0) int minesRemoved,
   }) = _Board;
 }
