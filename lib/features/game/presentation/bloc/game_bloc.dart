@@ -9,6 +9,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/ad_service.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/rate_app_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../achievements/data/datasources/achievements_local_datasource.dart';
@@ -42,6 +43,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final AuthRepository _authRepository;
   final CoinsLocalDataSource _coinsSource;
   final AdService _adService;
+  final AnalyticsService _analyticsService;
   Timer? _mineHitTimer;
   Timer? _zoneTransitionTimer;
 
@@ -55,6 +57,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this._authRepository,
     this._coinsSource,
     this._adService,
+    this._analyticsService,
   ) : super(const GameState()) {
     on<StartRun>(_onStartRun);
     on<StartDailyChallenge>(_onStartDailyChallenge);
@@ -134,6 +137,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _statsSource.recordRunPlayed();
     _gameSaveSource.deleteSave();
 
+    final mode = classicSize != null ? 'classic' : 'endless';
+    _analyticsService.logRunStarted(
+      mode: mode,
+      seed: seed,
+      classicSize: classicSize?.name,
+    );
+
     emit(
       GameState(
         status: GameStatus.playing,
@@ -170,6 +180,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     _statsSource.recordRunPlayed();
 
+    final dateStr = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    _analyticsService.logDailyStarted(
+      date: dateStr,
+      goalType: goal.type.name,
+      goalTarget: goal.target,
+    );
+
     emit(
       GameState(
         status: GameStatus.playing,
@@ -194,6 +211,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     }
 
     _soundService.playBiomeAmbient(save.player.deepestZone);
+    _analyticsService.logRunResumed();
 
     // For saved daily challenges, derive the date from the seed to stay consistent
     final dailyDate = save.isDailyChallenge ? DateTime.now() : null;
@@ -309,6 +327,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     if (newPlayer.streak > 0 && newPlayer.streak % 5 == 0) {
       _soundService.play(GameSound.streakMilestone);
+      _analyticsService.logStreakMilestone(streak: newPlayer.streak);
     }
 
     final oldZone = state.player.deepestZone;
@@ -320,6 +339,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (zoneTransition) {
       _soundService.play(GameSound.zoneEnter);
       _soundService.playBiomeAmbient(newZone);
+      _analyticsService.logZoneEntered(
+        zone: newZone,
+        hp: newPlayer.hp,
+        score: newPlayer.score,
+      );
       newState = newState.copyWith(
         showZoneTransition: true,
         transitionZone: newZone,
@@ -368,6 +392,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     Emitter<GameState> emit,
   ) {
     _soundService.play(GameSound.mineExplosion);
+    _analyticsService.logMineHit(
+      zone: newPlayer.deepestZone,
+      remainingHp: newPlayer.hp,
+      streak: state.player.streak, // streak before reset
+    );
 
     final detonatedCell = revealedCells.firstWhere(
       (c) => c.state == CellState.detonated,
@@ -543,6 +572,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (event.slotIndex >= powerUps.length) return;
 
     final powerUp = powerUps[event.slotIndex];
+    _analyticsService.logPowerUpActivated(
+      type: powerUp.type.name,
+      zone: state.player.deepestZone,
+    );
 
     switch (powerUp.type) {
       case PowerUpType.medkit:
@@ -574,6 +607,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   void _onUsePowerUpOnCell(UsePowerUpOnCell event, Emitter<GameState> emit) {
     if (state.board == null || state.targetingPowerUp == null) return;
+    _analyticsService.logPowerUpUsedOnCell(
+      type: state.targetingPowerUp!.name,
+      zone: state.player.deepestZone,
+    );
 
     switch (state.targetingPowerUp!) {
       case PowerUpType.scanner:
@@ -623,6 +660,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   void _onCollectLoot(CollectLoot event, Emitter<GameState> emit) {
     if (state.pendingLoot == null) return;
+    _analyticsService.logLootCollected(
+      lootType: state.pendingLoot!.name,
+      zone: state.player.deepestZone,
+    );
     final newPlayer = GameEngine.addLootToInventory(
       state.player,
       state.pendingLoot!,
@@ -634,6 +675,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   void _onContinuePlaying(ContinuePlaying event, Emitter<GameState> emit) {
     if (state.status != GameStatus.runOver) return;
+    _analyticsService.logRunContinued(method: 'rewarded_ad');
     emit(
       state.copyWith(
         status: GameStatus.playing,
@@ -648,6 +690,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   void _onPause(PauseGame event, Emitter<GameState> emit) {
     if (state.status != GameStatus.playing) return;
+    _analyticsService.logRunPaused(
+      score: state.player.score,
+      zone: state.player.deepestZone,
+    );
     emit(state.copyWith(status: GameStatus.paused));
   }
 
@@ -661,6 +707,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _zoneTransitionTimer?.cancel();
     _gameSaveSource.deleteSave();
 
+    final mode = state.isDailyChallenge
+        ? 'daily'
+        : state.classicSize != null
+            ? 'classic'
+            : 'endless';
+    _analyticsService.logRunRetried(mode: mode);
+
     if (state.isDailyChallenge && state.dailyChallengeDate != null) {
       // Restart with the same date so seed and goal stay consistent
       add(StartDailyChallenge(date: state.dailyChallengeDate!));
@@ -673,6 +726,22 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
     _soundService.stopAmbient();
+
+    if (state.status == GameStatus.playing || state.status == GameStatus.paused) {
+      final duration = state.runStartTime != null
+          ? DateTime.now().difference(state.runStartTime!).inSeconds
+          : 0;
+      final mode = state.isDailyChallenge
+          ? 'daily'
+          : state.classicSize != null
+              ? 'classic'
+              : 'endless';
+      _analyticsService.logRunQuit(
+        mode: mode,
+        score: state.player.score,
+        duration: duration,
+      );
+    }
 
     // Auto-save if game is still in progress
     if ((state.status == GameStatus.playing ||
@@ -823,6 +892,37 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   /// Record stats and achievements at the end of a run.
   void _recordRunEnd(RunSummary summary, PlayerState player) {
+    final mode = summary.isDailyChallenge
+        ? 'daily'
+        : summary.classicSize != null
+            ? 'classic'
+            : 'endless';
+    _analyticsService.logRunEnded(
+      score: summary.finalScore,
+      cellsRevealed: summary.cellsRevealed,
+      deepestZone: summary.deepestZone,
+      duration: summary.runDuration.inSeconds,
+      mode: mode,
+      longestStreak: summary.longestStreak,
+      minesHit: summary.minesHit,
+      lootCollected: summary.lootCollected,
+      coinsEarned: summary.coinsEarned,
+      isNewBest: summary.isNewBest,
+      isCompleted: summary.isCompleted,
+      classicSize: summary.classicSize?.name,
+      isDailyChallenge: summary.isDailyChallenge,
+    );
+
+    if (summary.isDailyChallenge && summary.isCompleted) {
+      _analyticsService.logDailyCompleted(
+        date: state.dailyChallengeDate != null
+            ? '${state.dailyChallengeDate!.year}-${state.dailyChallengeDate!.month.toString().padLeft(2, '0')}-${state.dailyChallengeDate!.day.toString().padLeft(2, '0')}'
+            : '',
+        score: summary.finalScore,
+        dailyStreak: _dailyChallengeSource.getCurrentStreak(),
+      );
+    }
+
     _statsSource.recordRunCompleted(
       score: summary.finalScore,
       cellsRevealed: summary.cellsRevealed,

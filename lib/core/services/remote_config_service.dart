@@ -6,8 +6,10 @@ import 'package:injectable/injectable.dart';
 class RemoteConfigService {
   FirebaseRemoteConfig? _remoteConfig;
 
-  static const _defaultPrivacyUrl = 'https://example.com/privacy';
-  static const _defaultTermsUrl = 'https://example.com/terms';
+  static const _defaultPrivacyUrl =
+      'https://hrvojebencik.github.io/mine-crawler-legal/privacy.html';
+  static const _defaultTermsUrl =
+      'https://hrvojebencik.github.io/mine-crawler-legal/terms.html';
 
   Future<void> initialize() async {
     try {
@@ -16,11 +18,14 @@ class RemoteConfigService {
         'privacy_policy_url': _defaultPrivacyUrl,
         'terms_of_service_url': _defaultTermsUrl,
       });
-      await _remoteConfig!.setConfigSettings(RemoteConfigSettings(
-        fetchTimeout: const Duration(seconds: 10),
-        minimumFetchInterval:
-            kDebugMode ? const Duration(minutes: 5) : const Duration(hours: 1),
-      ));
+      await _remoteConfig!.setConfigSettings(
+        RemoteConfigSettings(
+          fetchTimeout: const Duration(seconds: 10),
+          minimumFetchInterval: kDebugMode
+              ? const Duration(minutes: 5)
+              : const Duration(hours: 1),
+        ),
+      );
       await _remoteConfig!.fetchAndActivate();
     } catch (e) {
       debugPrint('RemoteConfig init failed: $e');
@@ -29,11 +34,11 @@ class RemoteConfigService {
 
   String get privacyPolicyUrl =>
       _remoteConfig?.getString('privacy_policy_url').isNotEmpty == true
-          ? _remoteConfig!.getString('privacy_policy_url')
-          : _defaultPrivacyUrl;
+      ? _remoteConfig!.getString('privacy_policy_url')
+      : _defaultPrivacyUrl;
 
   String get termsOfServiceUrl =>
       _remoteConfig?.getString('terms_of_service_url').isNotEmpty == true
-          ? _remoteConfig!.getString('terms_of_service_url')
-          : _defaultTermsUrl;
+      ? _remoteConfig!.getString('terms_of_service_url')
+      : _defaultTermsUrl;
 }

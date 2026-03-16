@@ -96,6 +96,12 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i291.SubscriptionRepository>(
       () => _i221.SubscriptionRepositoryImpl(),
     );
+    gh.factory<_i1066.SubscriptionBloc>(
+      () => _i1066.SubscriptionBloc(
+        gh<_i291.SubscriptionRepository>(),
+        gh<_i267.AnalyticsService>(),
+      ),
+    );
     gh.lazySingleton<_i638.AchievementsRepository>(
       () => _i970.AchievementsRepositoryImpl(
         gh<_i807.AchievementsLocalDataSource>(),
@@ -116,13 +122,11 @@ extension GetItInjectableX on _i174.GetIt {
     gh.factory<_i506.AchievementsBloc>(
       () => _i506.AchievementsBloc(gh<_i638.AchievementsRepository>()),
     );
-    gh.factory<_i1066.SubscriptionBloc>(
-      () => _i1066.SubscriptionBloc(gh<_i291.SubscriptionRepository>()),
-    );
     gh.lazySingleton<_i59.AuthBloc>(
       () => _i59.AuthBloc(
         gh<_i869.AuthRepository>(),
         gh<_i589.LeaderboardRepository>(),
+        gh<_i267.AnalyticsService>(),
       ),
     );
     gh.factory<_i744.GameBloc>(
@@ -136,6 +140,7 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i869.AuthRepository>(),
         gh<_i412.CoinsLocalDataSource>(),
         gh<_i770.AdService>(),
+        gh<_i267.AnalyticsService>(),
       ),
     );
     return this;

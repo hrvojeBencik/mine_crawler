@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -25,6 +26,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final _soundService = getIt<SoundService>();
   final _remoteConfig = getIt<RemoteConfigService>();
+  final _analytics = getIt<AnalyticsService>();
   late bool _soundEnabled = _soundService.isSoundEnabled;
   late bool _hapticEnabled = HapticService.instance.isEnabled;
 
@@ -67,6 +69,10 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) {
               setState(() => _soundEnabled = v);
               _soundService.setSoundEnabled(v);
+              _analytics.logSettingChanged(
+                setting: 'sound_effects',
+                value: v.toString(),
+              );
             },
           ),
           SwitchListTile(
@@ -77,6 +83,10 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) {
               setState(() => _hapticEnabled = v);
               HapticService.instance.setEnabled(v);
+              _analytics.logSettingChanged(
+                setting: 'haptic_feedback',
+                value: v.toString(),
+              );
             },
           ),
 

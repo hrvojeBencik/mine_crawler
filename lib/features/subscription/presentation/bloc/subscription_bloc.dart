@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../domain/entities/subscription_status.dart';
 import '../../domain/repositories/subscription_repository.dart';
 import 'subscription_event.dart';
@@ -9,8 +10,9 @@ import 'subscription_state.dart';
 @injectable
 class SubscriptionBloc extends Bloc<SubscriptionEvent, SubscriptionState> {
   final SubscriptionRepository _repository;
+  final AnalyticsService _analyticsService;
 
-  SubscriptionBloc(this._repository)
+  SubscriptionBloc(this._repository, this._analyticsService)
     : super(const SubscriptionState.initial()) {
     on<LoadSubscription>(_onLoad);
     on<PurchaseSubscription>(_onPurchase);
@@ -37,11 +39,19 @@ class SubscriptionBloc extends Bloc<SubscriptionEvent, SubscriptionState> {
     Emitter<SubscriptionState> emit,
   ) async {
     emit(const SubscriptionState.purchasing());
+    _analyticsService.logPurchaseStarted(offeringId: event.offeringId);
     try {
       final status = await _repository.purchaseSubscription(event.offeringId);
       final offerings = await _repository.getOfferings();
       emit(SubscriptionState.loaded(status: status, offerings: offerings));
+      if (status.isPremium) {
+        _analyticsService.logPurchaseCompleted(offeringId: event.offeringId);
+      }
     } catch (e) {
+      _analyticsService.logPurchaseFailed(
+        offeringId: event.offeringId,
+        reason: e.toString(),
+      );
       emit(SubscriptionState.error(e.toString()));
       add(const SubscriptionEvent.load());
     }
@@ -56,6 +66,9 @@ class SubscriptionBloc extends Bloc<SubscriptionEvent, SubscriptionState> {
       final status = await _repository.restorePurchases();
       final offerings = await _repository.getOfferings();
       emit(SubscriptionState.loaded(status: status, offerings: offerings));
+      if (status.isPremium) {
+        _analyticsService.logPurchaseRestored();
+      }
     } catch (e) {
       emit(SubscriptionState.error(e.toString()));
       add(const SubscriptionEvent.load());

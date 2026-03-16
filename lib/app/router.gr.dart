@@ -10,7 +10,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:auto_route/auto_route.dart' as _i14;
-import 'package:flutter/material.dart' as _i15;
+import 'package:flutter/foundation.dart' as _i15;
 import 'package:mine_crawler/features/achievements/presentation/pages/achievements_page.dart'
     as _i1;
 import 'package:mine_crawler/features/daily_challenge/presentation/pages/daily_challenge_page.dart'

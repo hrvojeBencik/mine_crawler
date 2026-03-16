@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../app/di.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../data/datasources/skins_local_datasource.dart';
@@ -18,6 +19,7 @@ class SkinsPage extends StatefulWidget {
 
 class _SkinsPageState extends State<SkinsPage> {
   final _datasource = getIt<SkinsLocalDataSource>();
+  final _analytics = getIt<AnalyticsService>();
   late CellSkinId _activeSkin;
   late Set<CellSkinId> _unlockedSkins;
   late int _coinBalance;
@@ -26,6 +28,7 @@ class _SkinsPageState extends State<SkinsPage> {
   void initState() {
     super.initState();
     _refresh();
+    _analytics.logSkinShopOpened(coinBalance: _coinBalance);
   }
 
   void _refresh() {
@@ -38,6 +41,8 @@ class _SkinsPageState extends State<SkinsPage> {
     await _datasource.setActiveSkin(id);
     HapticFeedback.lightImpact();
     setState(() => _activeSkin = id);
+    final skin = CellSkin.all.firstWhere((s) => s.id == id);
+    _analytics.logSkinEquipped(skinId: id.name, skinName: skin.name);
   }
 
   Future<void> _purchaseSkin(CellSkin skin) async {
@@ -47,14 +52,24 @@ class _SkinsPageState extends State<SkinsPage> {
     final success = await _datasource.purchaseSkin(skin.id);
     if (!success) {
       if (mounted) {
-        AppToast.error(context, 'Not enough coins!',
-            icon: Icons.monetization_on_rounded);
+        AppToast.error(
+          context,
+          'Not enough coins!',
+          icon: Icons.monetization_on_rounded,
+        );
       }
       return;
     }
 
     HapticFeedback.mediumImpact();
     setState(_refresh);
+    _analytics.logSkinPurchased(
+      skinId: skin.id.name,
+      skinName: skin.name,
+      skinTier: skin.tierLabel,
+      skinPrice: skin.price,
+      coinBalance: _coinBalance,
+    );
 
     if (mounted) {
       AppToast.success(context, '${skin.name} unlocked!');
@@ -125,8 +140,9 @@ class _SkinsPageState extends State<SkinsPage> {
                 : null,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
-              disabledBackgroundColor:
-                  AppColors.textTertiary.withValues(alpha: 0.3),
+              disabledBackgroundColor: AppColors.textTertiary.withValues(
+                alpha: 0.3,
+              ),
             ),
             child: const Text('Buy', style: TextStyle(color: Colors.white)),
           ),
@@ -294,8 +310,7 @@ class _SkinCard extends StatelessWidget {
                       ),
                       child: Text(
                         'EQUIPPED',
-                        style:
-                            Theme.of(context).textTheme.labelSmall?.copyWith(
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: AppColors.primary,
                           fontWeight: FontWeight.bold,
                           fontSize: 9,
@@ -310,8 +325,7 @@ class _SkinCard extends StatelessWidget {
 
               // Tier label
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: skin.tierColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(4),

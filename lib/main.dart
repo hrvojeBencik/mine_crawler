@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -90,6 +91,12 @@ void main() async {
         getIt<AnalyticsService>().logAppOpened();
       } catch (_) {}
 
+      // Route Flutter framework errors to Crashlytics
+      FlutterError.onError = (details) {
+        FlutterError.presentError(details);
+        FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+      };
+
       try {
         await getIt<RemoteConfigService>().initialize();
       } catch (_) {}
@@ -99,6 +106,8 @@ void main() async {
     (error, stack) {
       debugPrint('Uncaught error: $error');
       debugPrint('Stack: $stack');
+      // Route async errors to Crashlytics
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
     },
   );
 }

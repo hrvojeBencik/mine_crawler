@@ -1,6 +1,8 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/theme/app_colors.dart';
 
 @RoutePage()
@@ -23,7 +25,11 @@ class DashboardPage extends StatelessWidget {
           body: child,
           bottomNavigationBar: _BottomNavBar(
             activeIndex: tabsRouter.activeIndex,
-            onTap: tabsRouter.setActiveIndex,
+            onTap: (index) {
+              tabsRouter.setActiveIndex(index);
+              const tabs = ['home', 'achievements', 'statistics', 'settings'];
+              getIt<AnalyticsService>().logTabSwitched(tab: tabs[index]);
+            },
           ),
         );
       },

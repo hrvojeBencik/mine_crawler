@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/flag_mode_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../onboarding/data/datasources/onboarding_local_datasource.dart';
@@ -187,6 +188,10 @@ class _GamePageBodyState extends State<_GamePageBody>
                                   _isFlagMode
                                       ? InteractionMode.flag
                                       : InteractionMode.reveal,
+                                );
+                                getIt<AnalyticsService>()
+                                    .logInteractionModeChanged(
+                                  mode: _isFlagMode ? 'flag' : 'reveal',
                                 );
                               });
                             },

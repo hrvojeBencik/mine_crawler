@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../app/di.dart';
 import '../../../../core/services/ad_service.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
@@ -48,8 +50,11 @@ class _RunOverSheetState extends State<RunOverSheet>
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
-  bool get _showAdButton =>
-      widget.canContinue && !widget.summary.isCompleted;
+  // Dev override for summary data
+  RunSummary? _devSummaryOverride;
+  RunSummary get _summary => _devSummaryOverride ?? widget.summary;
+
+  bool get _showAdButton => widget.canContinue && !_summary.isCompleted;
 
   @override
   void initState() {
@@ -100,11 +105,11 @@ class _RunOverSheetState extends State<RunOverSheet>
   }
 
   bool get _isClassicFinite =>
-      widget.summary.classicSize != null &&
-      widget.summary.classicSize != ClassicSize.unlimited;
+      _summary.classicSize != null &&
+      _summary.classicSize != ClassicSize.unlimited;
 
   String get _motivationalText {
-    final s = widget.summary;
+    final s = _summary;
 
     // Classic finite board messages
     if (_isClassicFinite) {
@@ -142,7 +147,7 @@ class _RunOverSheetState extends State<RunOverSheet>
 
   Widget _buildDailyChallengeProgress() {
     final goal = getTodayChallenge(DateTime.now());
-    final s = widget.summary;
+    final s = _summary;
     final progress = switch (goal.type) {
       DailyChallengeType.revealCells => s.cellsRevealed,
       DailyChallengeType.reachScore => s.finalScore,
@@ -211,23 +216,33 @@ class _RunOverSheetState extends State<RunOverSheet>
   }
 
   void _watchAdToContinue() {
+    final analytics = getIt<AnalyticsService>();
     setState(() => _isLoadingAd = true);
     getIt<AdService>().loadRewardedAd(
       onRewarded: () {
+        analytics.logRewardedAdCompleted(reward: 'continue');
         if (mounted) widget.onContinue();
       },
       onFailed: () {
+        analytics.logRewardedAdFailed(placement: 'run_over_continue');
         if (mounted) {
           setState(() => _isLoadingAd = false);
-          AppToast.info(context, 'Ad not available right now. Try again.',
-              icon: Icons.videocam_off_rounded);
+          AppToast.info(
+            context,
+            'Ad not available right now. Try again.',
+            icon: Icons.videocam_off_rounded,
+          );
         }
       },
     );
   }
 
   void _shareRun() {
-    final s = widget.summary;
+    final s = _summary;
+    final analytics = getIt<AnalyticsService>();
+    analytics.logRunShared(
+      shareType: s.isDailyChallenge ? 'daily' : 'run',
+    );
 
     // Use daily challenge share format if this was a completed daily challenge
     if (s.isDailyChallenge && s.isCompleted) {
@@ -260,11 +275,28 @@ class _RunOverSheetState extends State<RunOverSheet>
     Share.share(text.toString(), subject: 'Mine Crawler');
   }
 
+  void _showDevSummaryEditor(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _DevSummaryEditor(
+        summary: _summary,
+        onApply: (updated) {
+          setState(() => _devSummaryOverride = updated);
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final biome = BiomeConfig.forZone(widget.summary.deepestZone);
-    final minutes = widget.summary.runDuration.inMinutes;
-    final seconds = widget.summary.runDuration.inSeconds % 60;
+    final biome = BiomeConfig.forZone(_summary.deepestZone);
+    final minutes = _summary.runDuration.inMinutes;
+    final seconds = _summary.runDuration.inSeconds % 60;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -286,39 +318,65 @@ class _RunOverSheetState extends State<RunOverSheet>
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: widget.summary.isCompleted
+                          color: _summary.isCompleted
                               ? AppColors.primary.withValues(alpha: 0.15)
                               : AppColors.error.withValues(alpha: 0.15),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          widget.summary.isCompleted
+                          _summary.isCompleted
                               ? Icons.emoji_events_rounded
                               : Icons.dangerous_rounded,
                           size: 36,
-                          color: widget.summary.isCompleted
+                          color: _summary.isCompleted
                               ? AppColors.primary
                               : AppColors.error,
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text(
-                        widget.summary.isCompleted
-                            ? (_isClassicFinite
-                                  ? 'BOARD CLEARED!'
-                                  : 'CHALLENGE COMPLETE!')
-                            : 'RUN OVER',
-                        style: TextStyle(
-                          color: widget.summary.isCompleted
-                              ? AppColors.primary
-                              : Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2,
-                        ),
-                        textAlign: TextAlign.center,
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Text(
+                            _summary.isCompleted
+                                ? (_isClassicFinite
+                                      ? 'BOARD CLEARED!'
+                                      : 'CHALLENGE COMPLETE!')
+                                : 'RUN OVER',
+                            style: TextStyle(
+                              color: _summary.isCompleted
+                                  ? AppColors.primary
+                                  : Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 2,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          if (kDebugMode)
+                            Positioned(
+                              right: 0,
+                              child: GestureDetector(
+                                onTap: () => _showDevSummaryEditor(context),
+                                child: Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange.withValues(alpha: 0.8),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: Colors.orange),
+                                  ),
+                                  child: const Icon(
+                                    Icons.edit,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      if (widget.summary.isNewBest) ...[
+                      if (_summary.isNewBest) ...[
                         const SizedBox(height: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -359,7 +417,7 @@ class _RunOverSheetState extends State<RunOverSheet>
                       ),
 
                       // Daily challenge goal progress card
-                      if (widget.summary.isDailyChallenge) ...[
+                      if (_summary.isDailyChallenge) ...[
                         const SizedBox(height: 16),
                         _buildDailyChallengeProgress(),
                       ],
@@ -380,14 +438,14 @@ class _RunOverSheetState extends State<RunOverSheet>
                                 icon: Icons.grid_on,
                                 label: 'Board',
                                 value: ClassicConfig.fromSize(
-                                  widget.summary.classicSize!,
+                                  _summary.classicSize!,
                                 ).subtitle.split('\u00b7').first.trim(),
                                 valueColor: AppColors.primary,
                               ),
                               _StatRow(
                                 icon: Icons.check_box_outlined,
                                 label: 'Cells Revealed',
-                                value: '${widget.summary.cellsRevealed}',
+                                value: '${_summary.cellsRevealed}',
                               ),
                               _StatRow(
                                 icon: Icons.timer,
@@ -399,13 +457,13 @@ class _RunOverSheetState extends State<RunOverSheet>
                               _StatRow(
                                 icon: Icons.star,
                                 label: 'Final Score',
-                                value: '${widget.summary.finalScore}',
+                                value: '${_summary.finalScore}',
                                 valueColor: AppColors.primary,
                               ),
                               _StatRow(
                                 icon: Icons.grid_on,
                                 label: 'Cells Revealed',
-                                value: '${widget.summary.cellsRevealed}',
+                                value: '${_summary.cellsRevealed}',
                               ),
                               _StatRow(
                                 icon: Icons.explore,
@@ -416,18 +474,18 @@ class _RunOverSheetState extends State<RunOverSheet>
                               _StatRow(
                                 icon: Icons.local_fire_department,
                                 label: 'Longest Streak',
-                                value: '${widget.summary.longestStreak}',
+                                value: '${_summary.longestStreak}',
                                 valueColor: AppColors.warning,
                               ),
                               _StatRow(
                                 icon: Icons.inventory_2,
                                 label: 'Loot Collected',
-                                value: '${widget.summary.lootCollected}',
+                                value: '${_summary.lootCollected}',
                               ),
                               _StatRow(
                                 icon: Icons.monetization_on_rounded,
                                 label: 'Coins Earned',
-                                value: '+${widget.summary.coinsEarned}',
+                                value: '+${_summary.coinsEarned}',
                                 valueColor: const Color(0xFFFFD700),
                               ),
                               _StatRow(
@@ -449,8 +507,10 @@ class _RunOverSheetState extends State<RunOverSheet>
                           child: AnimatedBuilder(
                             animation: _pulseAnimation,
                             builder: (context, child) {
-                              final glowAlpha = 0.25 + _pulseAnimation.value * 0.3;
-                              final scaleValue = 1.0 + _pulseAnimation.value * 0.015;
+                              final glowAlpha =
+                                  0.25 + _pulseAnimation.value * 0.3;
+                              final scaleValue =
+                                  1.0 + _pulseAnimation.value * 0.015;
                               return Transform.scale(
                                 scale: scaleValue,
                                 child: Container(
@@ -458,8 +518,11 @@ class _RunOverSheetState extends State<RunOverSheet>
                                     borderRadius: BorderRadius.circular(14),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: AppColors.primary.withValues(alpha: glowAlpha),
-                                        blurRadius: 16 + _pulseAnimation.value * 8,
+                                        color: AppColors.primary.withValues(
+                                          alpha: glowAlpha,
+                                        ),
+                                        blurRadius:
+                                            16 + _pulseAnimation.value * 8,
                                         spreadRadius: -2,
                                       ),
                                     ],
@@ -485,11 +548,16 @@ class _RunOverSheetState extends State<RunOverSheet>
                                   color: Colors.transparent,
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(14),
-                                    onTap: _isLoadingAd ? null : _watchAdToContinue,
+                                    onTap: _isLoadingAd
+                                        ? null
+                                        : _watchAdToContinue,
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
                                       child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
                                         children: [
                                           if (_isLoadingAd)
                                             const SizedBox(
@@ -508,7 +576,9 @@ class _RunOverSheetState extends State<RunOverSheet>
                                             ),
                                           const SizedBox(width: 10),
                                           Text(
-                                            _isLoadingAd ? 'Loading...' : 'Continue \u2014 Watch Ad',
+                                            _isLoadingAd
+                                                ? 'Loading...'
+                                                : 'Continue \u2014 Watch Ad',
                                             style: const TextStyle(
                                               color: Colors.white,
                                               fontSize: 16,
@@ -519,13 +589,17 @@ class _RunOverSheetState extends State<RunOverSheet>
                                           if (!_isLoadingAd) ...[
                                             const SizedBox(width: 8),
                                             Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 2,
-                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
-                                                color: Colors.white.withValues(alpha: 0.2),
-                                                borderRadius: BorderRadius.circular(6),
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.2,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
                                               ),
                                               child: const Row(
                                                 mainAxisSize: MainAxisSize.min,
@@ -559,8 +633,7 @@ class _RunOverSheetState extends State<RunOverSheet>
                             onPressed: _otherButtonsEnabled ? _shareRun : null,
                             icon: const Icon(Icons.share_rounded, size: 18),
                             label: Text(
-                              widget.summary.isDailyChallenge &&
-                                      widget.summary.isCompleted
+                              _summary.isDailyChallenge && _summary.isCompleted
                                   ? 'Share Challenge Results'
                                   : 'Share Run',
                             ),
@@ -587,7 +660,9 @@ class _RunOverSheetState extends State<RunOverSheet>
                         child: SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
-                            onPressed: _otherButtonsEnabled ? widget.onRetry : null,
+                            onPressed: _otherButtonsEnabled
+                                ? widget.onRetry
+                                : null,
                             icon: const Icon(Icons.refresh_rounded, size: 20),
                             label: const Text('Play Again'),
                             style: ElevatedButton.styleFrom(
@@ -596,7 +671,9 @@ class _RunOverSheetState extends State<RunOverSheet>
                                   : AppColors.surface,
                               foregroundColor: Colors.white,
                               disabledBackgroundColor: AppColors.surface,
-                              disabledForegroundColor: Colors.white.withValues(alpha: 0.35),
+                              disabledForegroundColor: Colors.white.withValues(
+                                alpha: 0.35,
+                              ),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -613,7 +690,9 @@ class _RunOverSheetState extends State<RunOverSheet>
                         child: SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
-                            onPressed: _otherButtonsEnabled ? widget.onHome : null,
+                            onPressed: _otherButtonsEnabled
+                                ? widget.onHome
+                                : null,
                             icon: const Icon(Icons.home_rounded, size: 20),
                             label: const Text('Home'),
                             style: OutlinedButton.styleFrom(
@@ -621,7 +700,9 @@ class _RunOverSheetState extends State<RunOverSheet>
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              side: const BorderSide(color: AppColors.cardBorder),
+                              side: const BorderSide(
+                                color: AppColors.cardBorder,
+                              ),
                               foregroundColor: Colors.white,
                             ),
                           ),
@@ -680,6 +761,245 @@ class _StatRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DevSummaryEditor extends StatefulWidget {
+  final RunSummary summary;
+  final ValueChanged<RunSummary> onApply;
+
+  const _DevSummaryEditor({required this.summary, required this.onApply});
+
+  @override
+  State<_DevSummaryEditor> createState() => _DevSummaryEditorState();
+}
+
+class _DevSummaryEditorState extends State<_DevSummaryEditor> {
+  late final TextEditingController _scoreCtrl;
+  late final TextEditingController _cellsCtrl;
+  late final TextEditingController _zoneCtrl;
+  late final TextEditingController _streakCtrl;
+  late final TextEditingController _lootCtrl;
+  late final TextEditingController _coinsCtrl;
+  late final TextEditingController _minesCtrl;
+  late final TextEditingController _durationCtrl;
+  late bool _isNewBest;
+  late bool _isCompleted;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.summary;
+    _scoreCtrl = TextEditingController(text: '${s.finalScore}');
+    _cellsCtrl = TextEditingController(text: '${s.cellsRevealed}');
+    _zoneCtrl = TextEditingController(text: '${s.deepestZone}');
+    _streakCtrl = TextEditingController(text: '${s.longestStreak}');
+    _lootCtrl = TextEditingController(text: '${s.lootCollected}');
+    _coinsCtrl = TextEditingController(text: '${s.coinsEarned}');
+    _minesCtrl = TextEditingController(text: '${s.minesHit}');
+    _durationCtrl = TextEditingController(text: '${s.runDuration.inSeconds}');
+    _isNewBest = s.isNewBest;
+    _isCompleted = s.isCompleted;
+  }
+
+  @override
+  void dispose() {
+    _scoreCtrl.dispose();
+    _cellsCtrl.dispose();
+    _zoneCtrl.dispose();
+    _streakCtrl.dispose();
+    _lootCtrl.dispose();
+    _coinsCtrl.dispose();
+    _minesCtrl.dispose();
+    _durationCtrl.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final updated = widget.summary.copyWith(
+      finalScore: int.tryParse(_scoreCtrl.text) ?? widget.summary.finalScore,
+      cellsRevealed:
+          int.tryParse(_cellsCtrl.text) ?? widget.summary.cellsRevealed,
+      deepestZone: int.tryParse(_zoneCtrl.text) ?? widget.summary.deepestZone,
+      longestStreak:
+          int.tryParse(_streakCtrl.text) ?? widget.summary.longestStreak,
+      lootCollected:
+          int.tryParse(_lootCtrl.text) ?? widget.summary.lootCollected,
+      coinsEarned: int.tryParse(_coinsCtrl.text) ?? widget.summary.coinsEarned,
+      minesHit: int.tryParse(_minesCtrl.text) ?? widget.summary.minesHit,
+      runDuration: Duration(
+        seconds:
+            int.tryParse(_durationCtrl.text) ??
+            widget.summary.runDuration.inSeconds,
+      ),
+      isNewBest: _isNewBest,
+      isCompleted: _isCompleted,
+    );
+    widget.onApply(updated);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        16 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'DEV: EDIT SUMMARY',
+              style: TextStyle(
+                color: Colors.orange,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _DevField(label: 'Final Score', controller: _scoreCtrl),
+            _DevField(label: 'Cells Revealed', controller: _cellsCtrl),
+            _DevField(label: 'Deepest Zone', controller: _zoneCtrl),
+            _DevField(label: 'Longest Streak', controller: _streakCtrl),
+            _DevField(label: 'Loot Collected', controller: _lootCtrl),
+            _DevField(label: 'Coins Earned', controller: _coinsCtrl),
+            _DevField(label: 'Mines Hit', controller: _minesCtrl),
+            _DevField(label: 'Duration (seconds)', controller: _durationCtrl),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _DevToggle(
+                  label: 'New Best',
+                  value: _isNewBest,
+                  onChanged: (v) => setState(() => _isNewBest = v),
+                ),
+                const SizedBox(width: 16),
+                _DevToggle(
+                  label: 'Completed',
+                  value: _isCompleted,
+                  onChanged: (v) => setState(() => _isCompleted = v),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _apply,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.orange,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Apply',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DevField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+
+  const _DevField({required this.label, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        keyboardType: TextInputType.number,
+        style: const TextStyle(color: Colors.white, fontSize: 14),
+        decoration: InputDecoration(
+          labelText: label,
+          labelStyle: TextStyle(
+            color: Colors.white.withValues(alpha: 0.5),
+            fontSize: 13,
+          ),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: Colors.orange.withValues(alpha: 0.3)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: Colors.orange),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DevToggle extends StatelessWidget {
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _DevToggle({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 24,
+          height: 24,
+          child: Checkbox(
+            value: value,
+            onChanged: (v) => onChanged(v ?? false),
+            activeColor: Colors.orange,
+            side: BorderSide(color: Colors.orange.withValues(alpha: 0.5)),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.7),
+            fontSize: 13,
+          ),
+        ),
+      ],
     );
   }
 }

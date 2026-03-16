@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/di.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
@@ -32,6 +33,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
     super.initState();
     _bloc = getIt<LeaderboardBloc>();
     _loadScores();
+    getIt<AnalyticsService>().logLeaderboardViewed(mode: _selectedMode);
   }
 
   void _loadScores() {

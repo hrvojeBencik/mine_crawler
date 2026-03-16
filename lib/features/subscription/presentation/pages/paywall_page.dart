@@ -1,7 +1,9 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../app/di.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/services/analytics_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../bloc/subscription_bloc.dart';
@@ -9,8 +11,27 @@ import '../bloc/subscription_event.dart';
 import '../bloc/subscription_state.dart';
 
 @RoutePage()
-class PaywallPage extends StatelessWidget {
+class PaywallPage extends StatefulWidget {
   const PaywallPage({super.key});
+
+  @override
+  State<PaywallPage> createState() => _PaywallPageState();
+}
+
+class _PaywallPageState extends State<PaywallPage> {
+  final _analytics = getIt<AnalyticsService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _analytics.logPaywallOpened();
+  }
+
+  @override
+  void dispose() {
+    _analytics.logPaywallClosed();
+    super.dispose();
+  }
 
   static const _features = [
     (Icons.block_rounded, 'Ad-free experience'),
