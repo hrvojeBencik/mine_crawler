@@ -67,6 +67,9 @@ abstract final class AnalyticsEvents {
   // ─── Achievements ──────────────────────────────────────────
   static const achievementUnlocked = 'achievement_unlocked';
 
+  // ─── Feedback ──────────────────────────────────────────────
+  static const feedbackSubmitted = 'feedback_submitted';
+
   // ─── Engagement / Social ────────────────────────────────────
   static const runShared = 'run_shared';
   static const leaderboardViewed = 'leaderboard_viewed';
@@ -122,7 +125,10 @@ abstract final class AnalyticsParams {
 
   static const achievementId = 'achievement_id';
 
+  static const feedbackType = 'feedback_type';
+
   static const shareType = 'share_type';
+  static const shareFormat = 'share_format';
   static const leaderboardMode = 'leaderboard_mode';
   static const tab = 'tab';
   static const screenName = 'screen_name';

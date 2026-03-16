@@ -442,12 +442,26 @@ class AnalyticsService {
   }
 
   // ═══════════════════════════════════════════════════════════════
+  //  FEEDBACK
+  // ═══════════════════════════════════════════════════════════════
+
+  Future<void> logFeedbackSubmitted({required String type}) async {
+    await _log(AnalyticsEvents.feedbackSubmitted, {
+      AnalyticsParams.feedbackType: type,
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════
   //  ENGAGEMENT / SOCIAL
   // ═══════════════════════════════════════════════════════════════
 
-  Future<void> logRunShared({required String shareType}) async {
+  Future<void> logRunShared({
+    required String shareType,
+    String? shareFormat,
+  }) async {
     await _log(AnalyticsEvents.runShared, {
       AnalyticsParams.shareType: shareType,
+      if (shareFormat != null) AnalyticsParams.shareFormat: shareFormat,
     });
   }
 

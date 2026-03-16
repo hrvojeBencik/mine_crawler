@@ -14,6 +14,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
+import '../../../feedback/presentation/widgets/feedback_bottom_sheet.dart';
 
 @RoutePage()
 class SettingsPage extends StatefulWidget {
@@ -128,6 +129,13 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('Terms of Service'),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () => _openUrl(_remoteConfig.termsOfServiceUrl),
+          ),
+          ListTile(
+            leading: const Icon(Icons.feedback_outlined),
+            title: const Text('Send Feedback'),
+            subtitle: const Text('Report a bug or suggest a feature'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => FeedbackBottomSheet.show(context),
           ),
 
           // DEV OPTIONS (debug only)
