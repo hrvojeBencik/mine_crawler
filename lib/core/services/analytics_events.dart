@@ -40,6 +40,11 @@ abstract final class AnalyticsEvents {
   static const dailyResultShared = 'daily_result_shared';
   static const dailyStreakMilestone = 'daily_streak_milestone';
 
+  // ─── Weekly Challenge ────────────────────────────────────────
+  static const weeklyStarted = 'weekly_started';
+  static const weeklyCompleted = 'weekly_completed';
+  static const weeklyAttempted = 'weekly_attempted';
+
   // ─── Skins & Customisation ─────────────────────────────────
   static const skinPurchased = 'skin_purchased';
   static const skinEquipped = 'skin_equipped';
@@ -69,6 +74,16 @@ abstract final class AnalyticsEvents {
 
   // ─── Feedback ──────────────────────────────────────────────
   static const feedbackSubmitted = 'feedback_submitted';
+
+  // ─── Notifications ─────────────────────────────────────────
+  static const notificationEnabled = 'notification_enabled';
+  static const notificationDisabled = 'notification_disabled';
+  static const notificationTimeChanged = 'notification_time_changed';
+  static const notificationPermissionGranted = 'notif_permission_granted';
+  static const notificationPermissionDenied = 'notif_permission_denied';
+  static const notificationPromptShown = 'notif_prompt_shown';
+  static const notificationPromptAccepted = 'notif_prompt_accepted';
+  static const notificationPromptDeclined = 'notif_prompt_declined';
 
   // ─── Engagement / Social ────────────────────────────────────
   static const runShared = 'run_shared';
@@ -105,6 +120,8 @@ abstract final class AnalyticsParams {
 
   static const date = 'date';
   static const dailyStreak = 'daily_streak';
+  static const weeklyStreak = 'weekly_streak';
+  static const week = 'week';
   static const goalType = 'goal_type';
   static const goalTarget = 'goal_target';
 
@@ -132,4 +149,7 @@ abstract final class AnalyticsParams {
   static const leaderboardMode = 'leaderboard_mode';
   static const tab = 'tab';
   static const screenName = 'screen_name';
+
+  static const notificationHour = 'notification_hour';
+  static const notificationMinute = 'notification_minute';
 }

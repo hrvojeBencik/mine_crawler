@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/daily_challenge_share.dart';
+import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/run_summary.dart';
 
@@ -27,11 +28,16 @@ class ShareCard extends StatelessWidget {
   bool get _isDailyChallenge =>
       summary.isDailyChallenge && dailyChallengeGoal != null;
 
+  bool get _isWeeklyChallenge =>
+      summary.isWeeklyChallenge && dailyChallengeGoal != null;
+
+  bool get _isChallengeMode => _isDailyChallenge || _isWeeklyChallenge;
+
   @override
   Widget build(BuildContext context) {
     final biome = BiomeConfig.forZone(summary.deepestZone);
     final accentColor =
-        _isDailyChallenge ? dailyChallengeGoal!.type.color : biome.primaryColor;
+        _isChallengeMode ? dailyChallengeGoal!.type.color : biome.primaryColor;
 
     return SizedBox(
       width: cardSize,
@@ -103,7 +109,7 @@ class ShareCard extends StatelessWidget {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: _isDailyChallenge
+                        child: _isChallengeMode
                             ? _buildDailyChallengeCenter()
                             : _buildScoreCenter(biome),
                       ),
@@ -155,6 +161,11 @@ class ShareCard extends StatelessWidget {
         if (_isDailyChallenge)
           _buildBadge(
             'DAILY #${DailyChallengeShare.dayNumber(summary.timestamp)}',
+            dailyChallengeGoal!.type.color,
+          )
+        else if (_isWeeklyChallenge)
+          _buildBadge(
+            'WEEKLY ${weekLabel(summary.timestamp)}',
             dailyChallengeGoal!.type.color,
           )
         else

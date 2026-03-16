@@ -111,9 +111,11 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
     _i15.Key? key,
     int? seed,
     bool isDailyChallenge = false,
+    bool isWeeklyChallenge = false,
     bool resumeSaved = false,
     _i16.ClassicSize? classicSize,
     DateTime? dailyChallengeDate,
+    DateTime? weeklyChallengeDate,
     bool isHardcoreMode = false,
     List<_i14.PageRouteInfo>? children,
   }) : super(
@@ -122,9 +124,11 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
            key: key,
            seed: seed,
            isDailyChallenge: isDailyChallenge,
+           isWeeklyChallenge: isWeeklyChallenge,
            resumeSaved: resumeSaved,
            classicSize: classicSize,
            dailyChallengeDate: dailyChallengeDate,
+           weeklyChallengeDate: weeklyChallengeDate,
            isHardcoreMode: isHardcoreMode,
          ),
          initialChildren: children,
@@ -142,9 +146,11 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
         key: args.key,
         seed: args.seed,
         isDailyChallenge: args.isDailyChallenge,
+        isWeeklyChallenge: args.isWeeklyChallenge,
         resumeSaved: args.resumeSaved,
         classicSize: args.classicSize,
         dailyChallengeDate: args.dailyChallengeDate,
+        weeklyChallengeDate: args.weeklyChallengeDate,
         isHardcoreMode: args.isHardcoreMode,
       );
     },
@@ -156,9 +162,11 @@ class GameRouteArgs {
     this.key,
     this.seed,
     this.isDailyChallenge = false,
+    this.isWeeklyChallenge = false,
     this.resumeSaved = false,
     this.classicSize,
     this.dailyChallengeDate,
+    this.weeklyChallengeDate,
     this.isHardcoreMode = false,
   });
 
@@ -168,17 +176,21 @@ class GameRouteArgs {
 
   final bool isDailyChallenge;
 
+  final bool isWeeklyChallenge;
+
   final bool resumeSaved;
 
   final _i16.ClassicSize? classicSize;
 
   final DateTime? dailyChallengeDate;
 
+  final DateTime? weeklyChallengeDate;
+
   final bool isHardcoreMode;
 
   @override
   String toString() {
-    return 'GameRouteArgs{key: $key, seed: $seed, isDailyChallenge: $isDailyChallenge, resumeSaved: $resumeSaved, classicSize: $classicSize, dailyChallengeDate: $dailyChallengeDate, isHardcoreMode: $isHardcoreMode}';
+    return 'GameRouteArgs{key: $key, seed: $seed, isDailyChallenge: $isDailyChallenge, isWeeklyChallenge: $isWeeklyChallenge, resumeSaved: $resumeSaved, classicSize: $classicSize, dailyChallengeDate: $dailyChallengeDate, weeklyChallengeDate: $weeklyChallengeDate, isHardcoreMode: $isHardcoreMode}';
   }
 
   @override
@@ -188,9 +200,11 @@ class GameRouteArgs {
     return key == other.key &&
         seed == other.seed &&
         isDailyChallenge == other.isDailyChallenge &&
+        isWeeklyChallenge == other.isWeeklyChallenge &&
         resumeSaved == other.resumeSaved &&
         classicSize == other.classicSize &&
         dailyChallengeDate == other.dailyChallengeDate &&
+        weeklyChallengeDate == other.weeklyChallengeDate &&
         isHardcoreMode == other.isHardcoreMode;
   }
 
@@ -199,9 +213,11 @@ class GameRouteArgs {
       key.hashCode ^
       seed.hashCode ^
       isDailyChallenge.hashCode ^
+      isWeeklyChallenge.hashCode ^
       resumeSaved.hashCode ^
       classicSize.hashCode ^
       dailyChallengeDate.hashCode ^
+      weeklyChallengeDate.hashCode ^
       isHardcoreMode.hashCode;
 }
 

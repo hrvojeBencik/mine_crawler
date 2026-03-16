@@ -14,8 +14,10 @@ import '../../../game/domain/entities/run_summary.dart';
 import '../../../game/presentation/widgets/share_card.dart';
 import '../../../game/domain/engine/game_engine.dart';
 import '../../data/datasources/daily_challenge_local_datasource.dart';
+import '../../data/datasources/weekly_challenge_local_datasource.dart';
 import '../../domain/daily_challenge_pool.dart';
 import '../../domain/daily_challenge_share.dart';
+import '../../domain/weekly_challenge_pool.dart';
 
 @RoutePage()
 class DailyChallengePage extends StatefulWidget {
@@ -25,20 +27,34 @@ class DailyChallengePage extends StatefulWidget {
   State<DailyChallengePage> createState() => _DailyChallengePageState();
 }
 
-class _DailyChallengePageState extends State<DailyChallengePage> {
-  late final DailyChallengeLocalDataSource _dataSource;
-  late bool _hasAttempted;
-  late bool _hasCompleted;
-  late int _bestScore;
-  late int _currentStreak;
-  late int _bestStreak;
-  late List<LeaderboardEntry> _leaderboard;
+class _DailyChallengePageState extends State<DailyChallengePage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
+  // Daily
+  late final DailyChallengeLocalDataSource _dailySource;
+  late bool _dailyHasAttempted;
+  late bool _dailyHasCompleted;
+  late int _dailyBestScore;
+  late int _dailyCurrentStreak;
+  late int _dailyBestStreak;
+  late List<LeaderboardEntry> _dailyLeaderboard;
+
+  // Weekly
+  late final WeeklyChallengeLocalDataSource _weeklySource;
+  late bool _weeklyHasAttempted;
+  late bool _weeklyHasCompleted;
+  late int _weeklyBestScore;
+  late int _weeklyCurrentStreak;
+  late int _weeklyBestStreak;
+  late List<WeeklyLeaderboardEntry> _weeklyLeaderboard;
 
   final DateTime _today = DateTime.now();
 
   int get _todaySeed => GameEngine.dailySeed(_today);
 
   DailyChallengeGoal get _todayGoal => getTodayChallenge(_today);
+  DailyChallengeGoal get _weekGoal => getThisWeekChallenge(_today);
 
   String get _todayFormatted =>
       '${_today.year}-${_today.month.toString().padLeft(2, '0')}-${_today.day.toString().padLeft(2, '0')}';
@@ -46,17 +62,41 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
   @override
   void initState() {
     super.initState();
-    _dataSource = getIt<DailyChallengeLocalDataSource>();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging) {
+        getIt<AnalyticsService>().logTabSwitched(
+          tab: _tabController.index == 0 ? 'daily' : 'weekly',
+        );
+      }
+    });
+    _dailySource = getIt<DailyChallengeLocalDataSource>();
+    _weeklySource = getIt<WeeklyChallengeLocalDataSource>();
     _loadData();
   }
 
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
   void _loadData() {
-    _hasAttempted = _dataSource.hasAttemptedToday();
-    _hasCompleted = _dataSource.hasCompletedToday();
-    _bestScore = _dataSource.getTodayBestScore();
-    _currentStreak = _dataSource.getCurrentStreak();
-    _bestStreak = _dataSource.getBestStreak();
-    _leaderboard = _dataSource.getLeaderboard();
+    // Daily
+    _dailyHasAttempted = _dailySource.hasAttemptedToday();
+    _dailyHasCompleted = _dailySource.hasCompletedToday();
+    _dailyBestScore = _dailySource.getTodayBestScore();
+    _dailyCurrentStreak = _dailySource.getCurrentStreak();
+    _dailyBestStreak = _dailySource.getBestStreak();
+    _dailyLeaderboard = _dailySource.getLeaderboard();
+
+    // Weekly
+    _weeklyHasAttempted = _weeklySource.hasAttemptedThisWeek();
+    _weeklyHasCompleted = _weeklySource.hasCompletedThisWeek();
+    _weeklyBestScore = _weeklySource.getThisWeekBestScore();
+    _weeklyCurrentStreak = _weeklySource.getCurrentStreak();
+    _weeklyBestStreak = _weeklySource.getBestStreak();
+    _weeklyLeaderboard = _weeklySource.getLeaderboard();
   }
 
   bool get _isInfiniteDaily =>
@@ -65,15 +105,25 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
               .get('dev_infinite_daily', defaultValue: false)
           as bool;
 
-  void _playChallenge() {
-    // Block replay if today's challenge is already completed
-    // (unless infinite daily mode is enabled in dev options)
-    if (_hasCompleted && !_isInfiniteDaily) return;
+  void _playDailyChallenge() {
+    if (_dailyHasCompleted && !_isInfiniteDaily) return;
 
     context.router
         .push(GameRoute(isDailyChallenge: true, dailyChallengeDate: _today))
         .then((_) {
-          // Refresh data when returning from game
+          if (mounted) setState(() => _loadData());
+        });
+  }
+
+  void _playWeeklyChallenge() {
+    if (_weeklyHasCompleted) return;
+
+    context.router
+        .push(GameRoute(
+          isWeeklyChallenge: true,
+          weeklyChallengeDate: weekStart(_today),
+        ))
+        .then((_) {
           if (mounted) setState(() => _loadData());
         });
   }
@@ -83,45 +133,175 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Daily Challenge'),
+        title: const Text('Challenges'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.router.maybePop(),
         ),
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.textPrimary,
+          unselectedLabelColor: AppColors.textTertiary,
+          labelStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+            letterSpacing: 0.5,
+          ),
+          tabs: [
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.calendar_today_rounded, size: 16),
+                  const SizedBox(width: 6),
+                  const Text('Daily'),
+                  if (_dailyHasCompleted) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF4CAF50),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.date_range_rounded, size: 16),
+                  const SizedBox(width: 6),
+                  const Text('Weekly'),
+                  if (_weeklyHasCompleted) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF4CAF50),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: TabBarView(
+        controller: _tabController,
         children: [
-          _buildTodayCard(),
-          const SizedBox(height: 16),
-          _buildStreakCard(),
-          const SizedBox(height: 16),
-          _buildPlayButton(),
-          const SizedBox(height: 24),
-          _buildLeaderboardHeader(),
-          const SizedBox(height: 12),
-          _buildLeaderboard(),
+          _buildDailyTab(),
+          _buildWeeklyTab(),
         ],
       ),
     );
   }
 
-  Widget _buildTodayCard() {
-    final goal = _todayGoal;
+  // ═══════════════════════════════════════════════════════════════
+  //  DAILY TAB
+  // ═══════════════════════════════════════════════════════════════
 
+  Widget _buildDailyTab() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _buildChallengeCard(
+          goal: _todayGoal,
+          hasCompleted: _dailyHasCompleted,
+          hasAttempted: _dailyHasAttempted,
+          bestScore: _dailyBestScore,
+          dateLabel: _todayFormatted,
+          seedLabel: 'Seed: $_todaySeed',
+        ),
+        const SizedBox(height: 16),
+        _buildStreakCards(
+          currentStreak: _dailyCurrentStreak,
+          bestStreak: _dailyBestStreak,
+        ),
+        const SizedBox(height: 16),
+        _buildDailyPlayButton(),
+        const SizedBox(height: 24),
+        _buildLeaderboardHeader(_dailyLeaderboard.length),
+        const SizedBox(height: 12),
+        _buildDailyLeaderboard(),
+      ],
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  WEEKLY TAB
+  // ═══════════════════════════════════════════════════════════════
+
+  Widget _buildWeeklyTab() {
+    final daysLeft = daysRemainingInWeek(_today);
+    final wLabel = weekLabel(_today);
+    final wSeed = weeklySeed(_today);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _buildChallengeCard(
+          goal: _weekGoal,
+          hasCompleted: _weeklyHasCompleted,
+          hasAttempted: _weeklyHasAttempted,
+          bestScore: _weeklyBestScore,
+          dateLabel: '$wLabel · ${_today.year}',
+          seedLabel: 'Seed: $wSeed',
+          isWeekly: true,
+          daysRemaining: daysLeft,
+        ),
+        const SizedBox(height: 16),
+        _buildStreakCards(
+          currentStreak: _weeklyCurrentStreak,
+          bestStreak: _weeklyBestStreak,
+          label: 'weeks',
+        ),
+        const SizedBox(height: 16),
+        _buildWeeklyPlayButton(),
+        const SizedBox(height: 24),
+        _buildLeaderboardHeader(_weeklyLeaderboard.length),
+        const SizedBox(height: 12),
+        _buildWeeklyLeaderboard(),
+      ],
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  SHARED WIDGETS
+  // ═══════════════════════════════════════════════════════════════
+
+  Widget _buildChallengeCard({
+    required DailyChallengeGoal goal,
+    required bool hasCompleted,
+    required bool hasAttempted,
+    required int bestScore,
+    required String dateLabel,
+    required String seedLabel,
+    bool isWeekly = false,
+    int? daysRemaining,
+  }) {
     return GlassCard(
       padding: const EdgeInsets.all(20),
-      borderColor: _hasCompleted ? const Color(0xFF4CAF50).withAlpha(80) : null,
+      borderColor: hasCompleted ? const Color(0xFF4CAF50).withAlpha(80) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Icon(
-                _hasCompleted
+                hasCompleted
                     ? Icons.check_circle_rounded
-                    : Icons.calendar_today_rounded,
-                color: _hasCompleted
+                    : isWeekly
+                        ? Icons.date_range_rounded
+                        : Icons.calendar_today_rounded,
+                color: hasCompleted
                     ? const Color(0xFF4CAF50)
                     : AppColors.secondary,
                 size: 22,
@@ -129,16 +309,20 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  _hasCompleted ? 'Challenge Complete!' : 'Today\'s Challenge',
+                  hasCompleted
+                      ? 'Challenge Complete!'
+                      : isWeekly
+                          ? 'This Week\'s Challenge'
+                          : 'Today\'s Challenge',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: _hasCompleted
+                    color: hasCompleted
                         ? const Color(0xFF4CAF50)
                         : AppColors.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              if (_hasCompleted)
+              if (hasCompleted)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -168,15 +352,15 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  goal.type.color.withAlpha(_hasCompleted ? 15 : 25),
-                  goal.type.color.withAlpha(_hasCompleted ? 8 : 12),
+                  goal.type.color.withAlpha(hasCompleted ? 15 : 25),
+                  goal.type.color.withAlpha(hasCompleted ? 8 : 12),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: _hasCompleted
+                color: hasCompleted
                     ? const Color(0xFF4CAF50).withAlpha(50)
                     : goal.type.color.withAlpha(60),
                 width: 1.5,
@@ -237,7 +421,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
                     child: Text(
                       goal.goalLabel,
                       style: TextStyle(
-                        color: _hasCompleted
+                        color: hasCompleted
                             ? const Color(0xFF4CAF50)
                             : goal.type.color,
                         fontSize: 16,
@@ -254,21 +438,43 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
           Row(
             children: [
               Text(
-                _todayFormatted,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
+                dateLabel,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: AppColors.textTertiary),
               ),
+              if (daysRemaining != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withAlpha(20),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    daysRemaining == 0
+                        ? 'Last day!'
+                        : '$daysRemaining day${daysRemaining == 1 ? '' : 's'} left',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AppColors.warning,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              ],
               const Spacer(),
               Text(
-                'Seed: $_todaySeed',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
+                seedLabel,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: AppColors.textTertiary),
               ),
             ],
           ),
-          if (_hasAttempted) ...[
+          if (hasAttempted) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -277,7 +483,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                'Best Score: $_bestScore',
+                'Best Score: $bestScore',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: AppColors.primary,
                   fontWeight: FontWeight.w600,
@@ -290,7 +496,11 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     );
   }
 
-  Widget _buildStreakCard() {
+  Widget _buildStreakCards({
+    required int currentStreak,
+    required int bestStreak,
+    String label = 'days',
+  }) {
     return Row(
       children: [
         Expanded(
@@ -307,7 +517,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '$_currentStreak',
+                  '$currentStreak',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -337,7 +547,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '$_bestStreak',
+                  '$bestStreak',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -357,12 +567,44 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     );
   }
 
+  Widget _buildLeaderboardHeader(int count) {
+    return Row(
+      children: [
+        const Icon(
+          Icons.leaderboard_rounded,
+          color: AppColors.secondary,
+          size: 22,
+        ),
+        const SizedBox(width: 8),
+        Text(
+          'Leaderboard',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const Spacer(),
+        Text(
+          '$count entries',
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: AppColors.textTertiary),
+        ),
+      ],
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  DAILY PLAY BUTTON
+  // ═══════════════════════════════════════════════════════════════
+
   Future<void> _shareDailyResult() async {
     final analytics = getIt<AnalyticsService>();
 
     final shareCard = ShareCard(
       summary: RunSummary(
-        finalScore: _bestScore,
+        finalScore: _dailyBestScore,
         cellsRevealed: 0,
         minesHit: 0,
         longestStreak: 0,
@@ -372,10 +614,10 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
         timestamp: _today,
         seed: _todaySeed,
         isDailyChallenge: true,
-        isCompleted: _hasCompleted,
+        isCompleted: _dailyHasCompleted,
       ),
       dailyChallengeGoal: _todayGoal,
-      dailyStreak: _currentStreak,
+      dailyStreak: _dailyCurrentStreak,
     );
 
     final shared = await ShareImageService.shareWidget(
@@ -394,13 +636,13 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     DailyChallengeShare.shareFromPage(
       goal: _todayGoal,
       date: _today,
-      streak: _currentStreak,
-      score: _bestScore,
+      streak: _dailyCurrentStreak,
+      score: _dailyBestScore,
     );
   }
 
-  Widget _buildPlayButton() {
-    if (_hasCompleted) {
+  Widget _buildDailyPlayButton() {
+    if (_dailyHasCompleted) {
       final infinite = _isInfiniteDaily;
       return Column(
         children: [
@@ -451,7 +693,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
           if (infinite) ...[
             const SizedBox(height: 10),
             AnimatedButton(
-              onPressed: _playChallenge,
+              onPressed: _playDailyChallenge,
               backgroundColor: AppColors.warning.withAlpha(30),
               child: Center(
                 child: Row(
@@ -480,12 +722,12 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     }
 
     return AnimatedButton(
-      onPressed: _playChallenge,
-      gradient: _hasAttempted ? null : AppColors.primaryGradient,
-      backgroundColor: _hasAttempted ? AppColors.surfaceLight : null,
+      onPressed: _playDailyChallenge,
+      gradient: _dailyHasAttempted ? null : AppColors.primaryGradient,
+      backgroundColor: _dailyHasAttempted ? AppColors.surfaceLight : null,
       child: Center(
         child: Text(
-          _hasAttempted ? 'Try Again' : 'Play Today\'s Challenge',
+          _dailyHasAttempted ? 'Try Again' : 'Play Today\'s Challenge',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w700,
@@ -495,78 +737,156 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     );
   }
 
-  Widget _buildLeaderboardHeader() {
-    return Row(
-      children: [
-        const Icon(
-          Icons.leaderboard_rounded,
-          color: AppColors.secondary,
-          size: 22,
-        ),
-        const SizedBox(width: 8),
-        Text(
-          'Leaderboard',
+  // ═══════════════════════════════════════════════════════════════
+  //  WEEKLY PLAY BUTTON
+  // ═══════════════════════════════════════════════════════════════
+
+  Widget _buildWeeklyPlayButton() {
+    if (_weeklyHasCompleted) {
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF4CAF50).withAlpha(20),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFF4CAF50).withAlpha(50)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.check_rounded,
+                  color: Color(0xFF4CAF50),
+                  size: 22,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Completed — come back next week!',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: const Color(0xFF4CAF50),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return AnimatedButton(
+      onPressed: _playWeeklyChallenge,
+      gradient: _weeklyHasAttempted ? null : AppColors.primaryGradient,
+      backgroundColor: _weeklyHasAttempted ? AppColors.surfaceLight : null,
+      child: Center(
+        child: Text(
+          _weeklyHasAttempted ? 'Try Again' : 'Play This Week\'s Challenge',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w700,
           ),
         ),
-        const Spacer(),
-        Text(
-          '${_leaderboard.length} entries',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildLeaderboard() {
-    if (_leaderboard.isEmpty) {
-      return GlassCard(
-        padding: const EdgeInsets.all(32),
-        child: Center(
-          child: Column(
-            children: [
-              const Icon(
-                Icons.emoji_events_outlined,
-                color: AppColors.textTertiary,
-                size: 48,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'No entries yet',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Complete a daily challenge to get on the board!',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textTertiary),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
+  // ═══════════════════════════════════════════════════════════════
+  //  DAILY LEADERBOARD
+  // ═══════════════════════════════════════════════════════════════
+
+  Widget _buildDailyLeaderboard() {
+    if (_dailyLeaderboard.isEmpty) {
+      return _buildEmptyLeaderboard('Complete a daily challenge to get on the board!');
     }
 
     return Column(
-      children: List.generate(_leaderboard.length, (index) {
-        final entry = _leaderboard[index];
+      children: List.generate(_dailyLeaderboard.length, (index) {
+        final entry = _dailyLeaderboard[index];
         final rank = index + 1;
         final isToday = entry.date == _todayFormatted;
 
-        return _buildLeaderboardTile(rank, entry, isToday);
+        return _buildLeaderboardTile(
+          rank: rank,
+          label: entry.date,
+          score: entry.score,
+          isHighlighted: isToday,
+          highlightLabel: 'TODAY',
+        );
       }),
     );
   }
 
-  Widget _buildLeaderboardTile(int rank, LeaderboardEntry entry, bool isToday) {
+  // ═══════════════════════════════════════════════════════════════
+  //  WEEKLY LEADERBOARD
+  // ═══════════════════════════════════════════════════════════════
+
+  Widget _buildWeeklyLeaderboard() {
+    if (_weeklyLeaderboard.isEmpty) {
+      return _buildEmptyLeaderboard('Complete a weekly challenge to get on the board!');
+    }
+
+    final thisWeekKey =
+        '${_today.year}-W${weekNumber(_today).toString().padLeft(2, '0')}';
+
+    return Column(
+      children: List.generate(_weeklyLeaderboard.length, (index) {
+        final entry = _weeklyLeaderboard[index];
+        final rank = index + 1;
+        final isThisWeek = entry.week == thisWeekKey;
+
+        return _buildLeaderboardTile(
+          rank: rank,
+          label: entry.week,
+          score: entry.score,
+          isHighlighted: isThisWeek,
+          highlightLabel: 'THIS WEEK',
+        );
+      }),
+    );
+  }
+
+  Widget _buildEmptyLeaderboard(String message) {
+    return GlassCard(
+      padding: const EdgeInsets.all(32),
+      child: Center(
+        child: Column(
+          children: [
+            const Icon(
+              Icons.emoji_events_outlined,
+              color: AppColors.textTertiary,
+              size: 48,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No entries yet',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              message,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: AppColors.textTertiary),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeaderboardTile({
+    required int rank,
+    required String label,
+    required int score,
+    required bool isHighlighted,
+    required String highlightLabel,
+  }) {
     final rankColor = switch (rank) {
       1 => const Color(0xFFFFD700), // Gold
       2 => const Color(0xFFC0C0C0), // Silver
@@ -577,7 +897,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      borderColor: isToday ? AppColors.primary.withAlpha(120) : null,
+      borderColor: isHighlighted ? AppColors.primary.withAlpha(120) : null,
       child: Row(
         children: [
           SizedBox(
@@ -600,15 +920,15 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
                 Row(
                   children: [
                     Text(
-                      entry.date,
+                      label,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: isToday
+                        color: isHighlighted
                             ? AppColors.primary
                             : AppColors.textPrimary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (isToday) ...[
+                    if (isHighlighted) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -620,8 +940,10 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          'TODAY',
-                          style: Theme.of(context).textTheme.labelSmall
+                          highlightLabel,
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
                               ?.copyWith(
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w700,
@@ -636,7 +958,7 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
             ),
           ),
           Text(
-            '${entry.score}',
+            '$score',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: rank <= 3 ? rankColor : AppColors.textPrimary,
               fontWeight: FontWeight.w700,

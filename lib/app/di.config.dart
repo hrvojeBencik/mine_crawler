@@ -14,6 +14,7 @@ import 'package:injectable/injectable.dart' as _i526;
 
 import '../core/services/ad_service.dart' as _i770;
 import '../core/services/analytics_service.dart' as _i267;
+import '../core/services/notification_service.dart' as _i570;
 import '../core/services/remote_config_service.dart' as _i90;
 import '../core/services/sound_service.dart' as _i173;
 import '../features/achievements/data/datasources/achievements_local_datasource.dart'
@@ -33,6 +34,8 @@ import '../features/coins/data/datasources/coins_local_datasource.dart'
     as _i412;
 import '../features/daily_challenge/data/datasources/daily_challenge_local_datasource.dart'
     as _i1070;
+import '../features/daily_challenge/data/datasources/weekly_challenge_local_datasource.dart'
+    as _i347;
 import '../features/feedback/data/repositories/feedback_repository_impl.dart'
     as _i326;
 import '../features/feedback/domain/repositories/feedback_repository.dart'
@@ -69,6 +72,9 @@ extension GetItInjectableX on _i174.GetIt {
     final gh = _i526.GetItHelper(this, environment, environmentFilter);
     gh.lazySingleton<_i770.AdService>(() => _i770.AdService());
     gh.lazySingleton<_i267.AnalyticsService>(() => _i267.AnalyticsService());
+    gh.lazySingleton<_i570.NotificationService>(
+      () => _i570.NotificationService(),
+    );
     gh.lazySingleton<_i90.RemoteConfigService>(
       () => _i90.RemoteConfigService(),
     );
@@ -84,6 +90,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i1070.DailyChallengeLocalDataSource>(
       () => _i1070.DailyChallengeLocalDataSource(),
+    );
+    gh.lazySingleton<_i347.WeeklyChallengeLocalDataSource>(
+      () => _i347.WeeklyChallengeLocalDataSource(),
     );
     gh.lazySingleton<_i1014.GameSaveDataSource>(
       () => _i1014.GameSaveDataSource(),
@@ -142,12 +151,14 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i356.StatisticsLocalDataSource>(),
         gh<_i807.AchievementsLocalDataSource>(),
         gh<_i1070.DailyChallengeLocalDataSource>(),
+        gh<_i347.WeeklyChallengeLocalDataSource>(),
         gh<_i1014.GameSaveDataSource>(),
         gh<_i589.LeaderboardRepository>(),
         gh<_i869.AuthRepository>(),
         gh<_i412.CoinsLocalDataSource>(),
         gh<_i770.AdService>(),
         gh<_i267.AnalyticsService>(),
+        gh<_i570.NotificationService>(),
       ),
     );
     return this;

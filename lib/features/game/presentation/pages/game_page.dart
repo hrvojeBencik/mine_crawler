@@ -32,18 +32,22 @@ import '../widgets/zone_transition_overlay.dart';
 class GamePage extends StatelessWidget {
   final int? seed;
   final bool isDailyChallenge;
+  final bool isWeeklyChallenge;
   final bool resumeSaved;
   final ClassicSize? classicSize;
   final DateTime? dailyChallengeDate;
+  final DateTime? weeklyChallengeDate;
   final bool isHardcoreMode;
 
   const GamePage({
     super.key,
     this.seed,
     this.isDailyChallenge = false,
+    this.isWeeklyChallenge = false,
     this.resumeSaved = false,
     this.classicSize,
     this.dailyChallengeDate,
+    this.weeklyChallengeDate,
     this.isHardcoreMode = false,
   });
 
@@ -57,6 +61,10 @@ class GamePage extends StatelessWidget {
         } else if (isDailyChallenge) {
           bloc.add(
             StartDailyChallenge(date: dailyChallengeDate ?? DateTime.now()),
+          );
+        } else if (isWeeklyChallenge) {
+          bloc.add(
+            StartWeeklyChallenge(date: weeklyChallengeDate ?? DateTime.now()),
           );
         } else if (isHardcoreMode) {
           bloc.add(StartHardcoreRun(seed: seed));

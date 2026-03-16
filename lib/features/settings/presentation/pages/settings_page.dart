@@ -8,6 +8,7 @@ import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -28,8 +29,10 @@ class _SettingsPageState extends State<SettingsPage> {
   final _soundService = getIt<SoundService>();
   final _remoteConfig = getIt<RemoteConfigService>();
   final _analytics = getIt<AnalyticsService>();
+  final _notificationService = getIt<NotificationService>();
   late bool _soundEnabled = _soundService.isSoundEnabled;
   late bool _hapticEnabled = HapticService.instance.isEnabled;
+  late bool _notificationsEnabled = _notificationService.isEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +92,38 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: v.toString(),
               );
             },
+          ),
+
+          const Divider(height: 32),
+
+          // NOTIFICATIONS
+          _buildSectionHeader('NOTIFICATIONS'),
+          SwitchListTile(
+            title: const Text('Daily Challenge Reminder'),
+            subtitle: const Text('Get reminded to play your daily challenge'),
+            secondary: Icon(
+              _notificationsEnabled
+                  ? Icons.notifications_active_rounded
+                  : Icons.notifications_off_rounded,
+              color: _notificationsEnabled
+                  ? AppColors.warning
+                  : null,
+            ),
+            value: _notificationsEnabled,
+            onChanged: (v) => _toggleNotifications(v),
+          ),
+          ListTile(
+            leading: const Icon(Icons.access_time_rounded),
+            title: const Text('Reminder Time'),
+            subtitle: Text(
+              _formatReminderTime(
+                _notificationService.reminderHour,
+                _notificationService.reminderMinute,
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+            enabled: _notificationsEnabled,
+            onTap: _notificationsEnabled ? _pickReminderTime : null,
           ),
 
           const Divider(height: 32),
@@ -172,6 +207,76 @@ class _SettingsPageState extends State<SettingsPage> {
     final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _toggleNotifications(bool v) async {
+    if (v) {
+      final granted = await _notificationService.requestPermission();
+      if (!granted) {
+        _analytics.logNotificationPermissionDenied();
+        if (!mounted) return;
+        context.showSnack(
+          'Notification permission denied. '
+          'Enable it in your device settings.',
+        );
+        return;
+      }
+      _analytics.logNotificationPermissionGranted();
+    }
+    await _notificationService.setEnabled(v);
+    if (!mounted) return;
+    setState(() => _notificationsEnabled = v);
+    if (v) {
+      _analytics.logNotificationEnabled();
+    } else {
+      _analytics.logNotificationDisabled();
+    }
+    _analytics.logSettingChanged(
+      setting: 'daily_reminder',
+      value: v.toString(),
+    );
+  }
+
+  String _formatReminderTime(int hour, int minute) {
+    final time = TimeOfDay(hour: hour, minute: minute);
+    final h = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final m = time.minute.toString().padLeft(2, '0');
+    final period = time.period == DayPeriod.am ? 'AM' : 'PM';
+    return '$h:$m $period';
+  }
+
+  Future<void> _pickReminderTime() async {
+    final current = TimeOfDay(
+      hour: _notificationService.reminderHour,
+      minute: _notificationService.reminderMinute,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: current,
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: Theme.of(context).colorScheme.copyWith(
+              primary: AppColors.primary,
+              surface: AppColors.surface,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      await _notificationService.setReminderTime(picked.hour, picked.minute);
+      _analytics.logNotificationTimeChanged(
+        hour: picked.hour,
+        minute: picked.minute,
+      );
+      _analytics.logSettingChanged(
+        setting: 'reminder_time',
+        value: '${picked.hour}:${picked.minute}',
+      );
+      setState(() {});
     }
   }
 

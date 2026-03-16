@@ -22,6 +22,8 @@ class GameHud extends StatelessWidget {
           prev.classicSize != curr.classicSize ||
           prev.isDailyChallenge != curr.isDailyChallenge ||
           prev.dailyChallengeGoal != curr.dailyChallengeGoal ||
+          prev.isWeeklyChallenge != curr.isWeeklyChallenge ||
+          prev.weeklyChallengeGoal != curr.weeklyChallengeGoal ||
           prev.board?.boardRows != curr.board?.boardRows ||
           prev.board?.minesRemoved != curr.board?.minesRemoved ||
           prev.board?.spawnRow != curr.board?.spawnRow ||
@@ -197,54 +199,55 @@ class GameHud extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // Daily challenge goal progress (compact pill)
-                    if (state.isDailyChallenge &&
-                        state.dailyChallengeGoal != null) ...[
+                    // Challenge goal progress (compact pill) — daily or weekly
+                    if (_activeChallengeGoal(state) != null) ...[
                       const SizedBox(width: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: state.dailyChallengeGoal!.type.color.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: state.dailyChallengeGoal!.type.color.withValues(alpha: 0.4),
-                            width: 1,
+                      Builder(builder: (_) {
+                        final goal = _activeChallengeGoal(state)!;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              state.dailyChallengeGoal!.type.icon,
-                              size: 10,
-                              color: Colors.white.withValues(alpha: 0.95),
+                          decoration: BoxDecoration(
+                            color: goal.type.color.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: goal.type.color.withValues(alpha: 0.4),
+                              width: 1,
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              state.dailyChallengeGoal!.formatProgress(
-                                _goalProgress(state, player),
-                              ),
-                              style: TextStyle(
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                goal.type.icon,
+                                size: 10,
                                 color: Colors.white.withValues(alpha: 0.95),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
+                              const SizedBox(width: 3),
+                              Text(
+                                goal.formatProgress(
+                                  _goalProgress(state, player),
+                                ),
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.95),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
                     ],
                   ],
                 ),
               ),
-            // Daily challenge goal banner
-            if (state.isDailyChallenge &&
-                state.dailyChallengeGoal != null)
+            // Challenge goal banner — daily or weekly
+            if (_activeChallengeGoal(state) != null)
               _DailyChallengeGoalBanner(
-                goal: state.dailyChallengeGoal!,
+                goal: _activeChallengeGoal(state)!,
                 progress: _goalProgress(state, player),
               ),
           ],
@@ -253,8 +256,19 @@ class GameHud extends StatelessWidget {
     );
   }
 
+  /// Returns the active challenge goal (daily or weekly), or null.
+  static DailyChallengeGoal? _activeChallengeGoal(GameState state) {
+    if (state.isDailyChallenge && state.dailyChallengeGoal != null) {
+      return state.dailyChallengeGoal;
+    }
+    if (state.isWeeklyChallenge && state.weeklyChallengeGoal != null) {
+      return state.weeklyChallengeGoal;
+    }
+    return null;
+  }
+
   static int _goalProgress(GameState state, PlayerState player) {
-    final goal = state.dailyChallengeGoal;
+    final goal = _activeChallengeGoal(state);
     if (goal == null) return player.cellsRevealed;
     return switch (goal.type) {
       DailyChallengeType.revealCells => player.cellsRevealed,

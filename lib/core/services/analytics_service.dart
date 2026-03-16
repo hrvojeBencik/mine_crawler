@@ -306,6 +306,44 @@ class AnalyticsService {
   }
 
   // ═══════════════════════════════════════════════════════════════
+  //  WEEKLY CHALLENGE
+  // ═══════════════════════════════════════════════════════════════
+
+  Future<void> logWeeklyStarted({
+    required String week,
+    required String goalType,
+    required int goalTarget,
+  }) async {
+    await _log(AnalyticsEvents.weeklyStarted, {
+      AnalyticsParams.week: week,
+      AnalyticsParams.goalType: goalType,
+      AnalyticsParams.goalTarget: goalTarget,
+    });
+  }
+
+  Future<void> logWeeklyCompleted({
+    required String week,
+    required int score,
+    required int weeklyStreak,
+  }) async {
+    await _log(AnalyticsEvents.weeklyCompleted, {
+      AnalyticsParams.week: week,
+      AnalyticsParams.score: score,
+      AnalyticsParams.weeklyStreak: weeklyStreak,
+    });
+  }
+
+  Future<void> logWeeklyAttempted({
+    required String week,
+    required int score,
+  }) async {
+    await _log(AnalyticsEvents.weeklyAttempted, {
+      AnalyticsParams.week: week,
+      AnalyticsParams.score: score,
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════
   //  SKINS & CUSTOMISATION
   // ═══════════════════════════════════════════════════════════════
 
@@ -449,6 +487,48 @@ class AnalyticsService {
     await _log(AnalyticsEvents.feedbackSubmitted, {
       AnalyticsParams.feedbackType: type,
     });
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  NOTIFICATIONS
+  // ═══════════════════════════════════════════════════════════════
+
+  Future<void> logNotificationEnabled() async {
+    await _log(AnalyticsEvents.notificationEnabled);
+  }
+
+  Future<void> logNotificationDisabled() async {
+    await _log(AnalyticsEvents.notificationDisabled);
+  }
+
+  Future<void> logNotificationTimeChanged({
+    required int hour,
+    required int minute,
+  }) async {
+    await _log(AnalyticsEvents.notificationTimeChanged, {
+      AnalyticsParams.notificationHour: hour,
+      AnalyticsParams.notificationMinute: minute,
+    });
+  }
+
+  Future<void> logNotificationPermissionGranted() async {
+    await _log(AnalyticsEvents.notificationPermissionGranted);
+  }
+
+  Future<void> logNotificationPermissionDenied() async {
+    await _log(AnalyticsEvents.notificationPermissionDenied);
+  }
+
+  Future<void> logNotificationPromptShown() async {
+    await _log(AnalyticsEvents.notificationPromptShown);
+  }
+
+  Future<void> logNotificationPromptAccepted() async {
+    await _log(AnalyticsEvents.notificationPromptAccepted);
+  }
+
+  Future<void> logNotificationPromptDeclined() async {
+    await _log(AnalyticsEvents.notificationPromptDeclined);
   }
 
   // ═══════════════════════════════════════════════════════════════

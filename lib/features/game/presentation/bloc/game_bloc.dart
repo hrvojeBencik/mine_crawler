@@ -10,12 +10,15 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/rate_app_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../achievements/data/datasources/achievements_local_datasource.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
+import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasource.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
+import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../../coins/data/datasources/coins_local_datasource.dart';
 import '../../../leaderboard/domain/entities/leaderboard_entry.dart'
     as lb;
@@ -39,12 +42,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final StatisticsLocalDataSource _statsSource;
   final AchievementsLocalDataSource _achievementsSource;
   final DailyChallengeLocalDataSource _dailyChallengeSource;
+  final WeeklyChallengeLocalDataSource _weeklyChallengeSource;
   final GameSaveDataSource _gameSaveSource;
   final LeaderboardRepository _leaderboardRepository;
   final AuthRepository _authRepository;
   final CoinsLocalDataSource _coinsSource;
   final AdService _adService;
   final AnalyticsService _analyticsService;
+  final NotificationService _notificationService;
   Timer? _mineHitTimer;
   Timer? _zoneTransitionTimer;
 
@@ -53,16 +58,19 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this._statsSource,
     this._achievementsSource,
     this._dailyChallengeSource,
+    this._weeklyChallengeSource,
     this._gameSaveSource,
     this._leaderboardRepository,
     this._authRepository,
     this._coinsSource,
     this._adService,
     this._analyticsService,
+    this._notificationService,
   ) : super(const GameState()) {
     on<StartRun>(_onStartRun);
     on<StartHardcoreRun>(_onStartHardcoreRun);
     on<StartDailyChallenge>(_onStartDailyChallenge);
+    on<StartWeeklyChallenge>(_onStartWeeklyChallenge);
     on<ResumeSavedGame>(_onResumeSavedGame);
     on<RevealCell>(_onRevealCell);
     on<ChordReveal>(_onChordReveal);
@@ -228,6 +236,42 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         dailyChallengeGoal: goal,
         dailyChallengeDate: date,
         dailyCellsTarget: goal.target,
+        runStartTime: DateTime.now(),
+        canContinue: true,
+      ),
+    );
+  }
+
+  void _onStartWeeklyChallenge(
+    StartWeeklyChallenge event,
+    Emitter<GameState> emit,
+  ) {
+    // Block replay if this week's challenge is already completed
+    if (_weeklyChallengeSource.hasCompletedThisWeek()) return;
+
+    final date = event.date;
+    final seed = weeklySeed(date);
+    final board = GameEngine.createBoard(seed);
+    final goal = getThisWeekChallenge(date);
+
+    _statsSource.recordRunPlayed();
+
+    final weekKey = '${date.year}-W${weekNumber(date).toString().padLeft(2, '0')}';
+    _analyticsService.logWeeklyStarted(
+      week: weekKey,
+      goalType: goal.type.name,
+      goalTarget: goal.target,
+    );
+
+    emit(
+      GameState(
+        status: GameStatus.playing,
+        board: board,
+        player: const PlayerState(),
+        seed: seed,
+        isWeeklyChallenge: true,
+        weeklyChallengeGoal: goal,
+        weeklyChallengeDate: date,
         runStartTime: DateTime.now(),
         canContinue: true,
       ),
@@ -402,6 +446,17 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       return;
     }
 
+    // Check weekly challenge completion
+    if (_isWeeklyChallengeComplete(newPlayer)) {
+      final summary = _createRunSummary(newPlayer, isCompleted: true);
+      _recordRunEnd(summary, newPlayer);
+      _gameSaveSource.deleteSave();
+      emit(
+        newState.copyWith(status: GameStatus.runOver, lastRunSummary: summary),
+      );
+      return;
+    }
+
     // Check classic finite board win condition
     if (_isClassicBoardCleared(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
@@ -509,6 +564,22 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     // Check daily challenge completion (for correctFlags goals)
     if (_isDailyChallengeComplete(newPlayer)) {
+      final summary = _createRunSummary(newPlayer, isCompleted: true);
+      _recordRunEnd(summary, newPlayer);
+      _gameSaveSource.deleteSave();
+      emit(
+        state.copyWith(
+          board: newBoard,
+          player: newPlayer,
+          status: GameStatus.runOver,
+          lastRunSummary: summary,
+        ),
+      );
+      return;
+    }
+
+    // Check weekly challenge completion (for correctFlags goals)
+    if (_isWeeklyChallengeComplete(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
       _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
@@ -741,16 +812,20 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     final mode = state.isDailyChallenge
         ? 'daily'
-        : state.isHardcoreMode
-            ? 'hardcore'
-            : state.classicSize != null
-                ? 'classic'
-                : 'endless';
+        : state.isWeeklyChallenge
+            ? 'weekly'
+            : state.isHardcoreMode
+                ? 'hardcore'
+                : state.classicSize != null
+                    ? 'classic'
+                    : 'endless';
     _analyticsService.logRunRetried(mode: mode);
 
     if (state.isDailyChallenge && state.dailyChallengeDate != null) {
       // Restart with the same date so seed and goal stay consistent
       add(StartDailyChallenge(date: state.dailyChallengeDate!));
+    } else if (state.isWeeklyChallenge && state.weeklyChallengeDate != null) {
+      add(StartWeeklyChallenge(date: state.weeklyChallengeDate!));
     } else if (state.isHardcoreMode) {
       add(const StartHardcoreRun());
     } else {
@@ -769,11 +844,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           : 0;
       final mode = state.isDailyChallenge
           ? 'daily'
-          : state.isHardcoreMode
-              ? 'hardcore'
-              : state.classicSize != null
-                  ? 'classic'
-                  : 'endless';
+          : state.isWeeklyChallenge
+              ? 'weekly'
+              : state.isHardcoreMode
+                  ? 'hardcore'
+                  : state.classicSize != null
+                      ? 'classic'
+                      : 'endless';
       _analyticsService.logRunQuit(
         mode: mode,
         score: state.player.score,
@@ -879,13 +956,18 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       return state.dailyCellsTarget > 0 &&
           player.cellsRevealed >= state.dailyCellsTarget;
     }
-    return goal.isComplete(_dailyChallengeProgress(player));
+    return goal.isComplete(_challengeProgress(goal, player));
   }
 
-  /// Get the current progress value for the active daily challenge goal.
-  int _dailyChallengeProgress(PlayerState player) {
-    final goal = state.dailyChallengeGoal;
-    if (goal == null) return player.cellsRevealed;
+  bool _isWeeklyChallengeComplete(PlayerState player) {
+    if (!state.isWeeklyChallenge) return false;
+    final goal = state.weeklyChallengeGoal;
+    if (goal == null) return false;
+    return goal.isComplete(_challengeProgress(goal, player));
+  }
+
+  /// Get the current progress value for a challenge goal.
+  int _challengeProgress(DailyChallengeGoal goal, PlayerState player) {
     return switch (goal.type) {
       DailyChallengeType.revealCells => player.cellsRevealed,
       DailyChallengeType.reachScore => player.score,
@@ -907,8 +989,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     int totalCoins = player.coinsEarned;
     // Score bonus: 1 coin per 20 score points
     totalCoins += player.score ~/ 20;
-    // Daily challenge completion bonus
-    if (isCompleted && state.isDailyChallenge) {
+    // Daily/weekly challenge completion bonus
+    if (isCompleted && (state.isDailyChallenge || state.isWeeklyChallenge)) {
       totalCoins += 100;
     }
 
@@ -928,6 +1010,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       isCompleted: isCompleted,
       classicSize: state.classicSize,
       isHardcoreMode: state.isHardcoreMode,
+      isWeeklyChallenge: state.isWeeklyChallenge,
     );
   }
 
@@ -935,11 +1018,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   void _recordRunEnd(RunSummary summary, PlayerState player) {
     final mode = summary.isDailyChallenge
         ? 'daily'
-        : summary.isHardcoreMode
-            ? 'hardcore'
-            : summary.classicSize != null
-                ? 'classic'
-                : 'endless';
+        : summary.isWeeklyChallenge
+            ? 'weekly'
+            : summary.isHardcoreMode
+                ? 'hardcore'
+                : summary.classicSize != null
+                    ? 'classic'
+                    : 'endless';
     _analyticsService.logRunEnded(
       score: summary.finalScore,
       cellsRevealed: summary.cellsRevealed,
@@ -990,14 +1075,35 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
       // Prompt for app review after a completed daily challenge
       if (summary.isCompleted) {
+        final streak = _dailyChallengeSource.getCurrentStreak();
         RateAppService.instance.maybeRequestReview(
-          currentStreak: _dailyChallengeSource.getCurrentStreak(),
+          currentStreak: streak,
+        );
+        // Update notification body with latest streak count
+        _notificationService.updateStreakText(streak);
+      }
+    }
+
+    if (summary.isWeeklyChallenge) {
+      _weeklyChallengeSource.recordAttempt(
+        summary.finalScore,
+        completed: summary.isCompleted,
+      );
+
+      if (summary.isCompleted) {
+        final weekKey = state.weeklyChallengeDate != null
+            ? '${state.weeklyChallengeDate!.year}-W${weekNumber(state.weeklyChallengeDate!).toString().padLeft(2, '0')}'
+            : '';
+        _analyticsService.logWeeklyCompleted(
+          week: weekKey,
+          score: summary.finalScore,
+          weeklyStreak: _weeklyChallengeSource.getCurrentStreak(),
         );
       }
     }
 
-    // Submit score to leaderboard (endless + classic only, not daily)
-    if (!summary.isDailyChallenge && summary.finalScore > 0) {
+    // Submit score to leaderboard (endless + classic only, not daily/weekly)
+    if (!summary.isDailyChallenge && !summary.isWeeklyChallenge && summary.finalScore > 0) {
       _submitToLeaderboard(summary);
     }
 
@@ -1081,6 +1187,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       _achievementsSource.updateProgress('daily_3_day', streak);
       _achievementsSource.updateProgress('daily_7_day', streak);
       _achievementsSource.updateProgress('daily_30_day', streak);
+    }
+
+    // Weekly streak
+    if (summary.isWeeklyChallenge) {
+      final streak = _weeklyChallengeSource.getCurrentStreak().toDouble();
+      _achievementsSource.updateProgress('weekly_3_week', streak);
+      _achievementsSource.updateProgress('weekly_8_week', streak);
     }
   }
 }

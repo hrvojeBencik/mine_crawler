@@ -41,6 +41,10 @@ abstract class GameState with _$GameState {
     DateTime? dailyChallengeDate,
     // Daily challenge cell limit (0 = unlimited) — kept for backward compat
     @Default(0) int dailyCellsTarget,
+    // Weekly challenge
+    @Default(false) bool isWeeklyChallenge,
+    DailyChallengeGoal? weeklyChallengeGoal,
+    DateTime? weeklyChallengeDate,
     // Classic mode — null means normal adventure mode
     ClassicSize? classicSize,
     // Hardcore mode — 1 HP, no loot, max danger from the start

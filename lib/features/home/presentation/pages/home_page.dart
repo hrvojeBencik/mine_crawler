@@ -6,11 +6,15 @@ import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/services/ad_service.dart';
+import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
+import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasource.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
+import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../../game/data/datasources/game_save_datasource.dart';
 import '../../../game/domain/entities/classic_config.dart';
 import '../../../statistics/data/datasources/statistics_local_datasource.dart';
@@ -30,6 +34,7 @@ class _HomePageState extends State<HomePage>
   bool _hasSavedGame = false;
   bool _savedGameIsHardcore = false;
   bool _dailyCompleted = false;
+  bool _weeklyCompleted = false;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
   BannerAd? _bannerAd;
@@ -47,6 +52,7 @@ class _HomePageState extends State<HomePage>
     );
     _loadData();
     _loadBannerAd();
+    _maybeShowNotificationPrompt();
   }
 
   @override
@@ -75,14 +81,87 @@ class _HomePageState extends State<HomePage>
       final statsSource = getIt<StatisticsLocalDataSource>();
       final saveSource = getIt<GameSaveDataSource>();
       final dailySource = getIt<DailyChallengeLocalDataSource>();
+      final weeklySource = getIt<WeeklyChallengeLocalDataSource>();
       setState(() {
         _stats = statsSource.getStats();
         _hasSavedGame = saveSource.hasSavedGame();
         _savedGameIsHardcore =
             _hasSavedGame && saveSource.isSavedGameHardcore();
         _dailyCompleted = dailySource.hasCompletedToday();
+        _weeklyCompleted = weeklySource.hasCompletedThisWeek();
       });
     } catch (_) {}
+  }
+
+  Future<void> _maybeShowNotificationPrompt() async {
+    // Wait a frame so the home page is fully built before showing a dialog
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+
+    final notifService = getIt<NotificationService>();
+    if (notifService.hasShownPrompt || notifService.isEnabled) return;
+
+    final analytics = getIt<AnalyticsService>();
+    analytics.logNotificationPromptShown();
+    await notifService.markPromptShown();
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.primary.withAlpha(60)),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              Icons.notifications_active_rounded,
+              color: AppColors.warning,
+              size: 24,
+            ),
+            const SizedBox(width: 10),
+            const Text('Daily Reminders'),
+          ],
+        ),
+        content: const Text(
+          'Want to get reminded about your daily challenge? '
+          'We\'ll make sure you never miss a day!',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              analytics.logNotificationPromptDeclined();
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              analytics.logNotificationPromptAccepted();
+              final granted = await notifService.requestPermission();
+              if (granted) {
+                await notifService.setEnabled(true);
+                analytics.logNotificationPermissionGranted();
+                analytics.logNotificationEnabled();
+              } else {
+                analytics.logNotificationPermissionDenied();
+              }
+            },
+            child: Text(
+              'Enable',
+              style: TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -580,6 +659,7 @@ class _HomePageState extends State<HomePage>
   Widget _buildDailyChallengeCard() {
     final streakDays = _stats.dailyChallengeCurrentStreak;
     final goal = getTodayChallenge(DateTime.now());
+    final bothCompleted = _dailyCompleted && _weeklyCompleted;
     final accentColor = _dailyCompleted
         ? const Color(0xFF4CAF50)
         : AppColors.secondary;
@@ -692,6 +772,65 @@ class _HomePageState extends State<HomePage>
                 ),
             ],
           ),
+          // Weekly challenge status badge
+          if (!bothCompleted && !_weeklyCompleted) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withAlpha(15),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.primary.withAlpha(30)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.date_range_rounded,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Weekly: ${getThisWeekChallenge(DateTime.now()).goalLabel}',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (_weeklyCompleted) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF4CAF50).withAlpha(15),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 14,
+                    color: Color(0xFF4CAF50),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Weekly: Done',
+                    style: TextStyle(
+                      color: const Color(0xFF4CAF50),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
@@ -710,7 +849,7 @@ class _HomePageState extends State<HomePage>
                 foregroundColor: accentColor,
               ),
               child: Text(
-                _dailyCompleted ? 'View Results' : 'Play Daily',
+                _dailyCompleted ? 'View Challenges' : 'Play Challenge',
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,

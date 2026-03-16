@@ -12,8 +12,10 @@ import '../../../../core/services/share_image_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
+import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasource.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/daily_challenge_share.dart';
+import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/run_summary.dart';
@@ -115,9 +117,15 @@ class _RunOverSheetState extends State<RunOverSheet>
 
     // Hardcore messages
     if (s.isHardcoreMode) {
-      if (s.finalScore > 5000) return 'Legendary hardcore run! Only the elite survive that long.';
-      if (s.deepestZone >= 3) return 'Zone ${s.deepestZone} in hardcore? You\'re built different.';
-      if (s.cellsRevealed >= 50) return '${s.cellsRevealed} cells with 1 HP — impressive.';
+      if (s.finalScore > 5000) {
+        return 'Legendary hardcore run! Only the elite survive that long.';
+      }
+      if (s.deepestZone >= 3) {
+        return 'Zone ${s.deepestZone} in hardcore? You\'re built different.';
+      }
+      if (s.cellsRevealed >= 50) {
+        return '${s.cellsRevealed} cells with 1 HP — impressive.';
+      }
       return 'Hardcore is unforgiving. Every cell counts.';
     }
 
@@ -155,8 +163,7 @@ class _RunOverSheetState extends State<RunOverSheet>
     return 'Every run teaches you something. Try again!';
   }
 
-  Widget _buildDailyChallengeProgress() {
-    final goal = getTodayChallenge(DateTime.now());
+  Widget _buildChallengeProgress(DailyChallengeGoal goal) {
     final s = _summary;
     final progress = switch (goal.type) {
       DailyChallengeType.revealCells => s.cellsRevealed,
@@ -257,6 +264,9 @@ class _RunOverSheetState extends State<RunOverSheet>
     if (s.isDailyChallenge) {
       shareGoal = getTodayChallenge(DateTime.now());
       shareStreak = getIt<DailyChallengeLocalDataSource>().getCurrentStreak();
+    } else if (s.isWeeklyChallenge) {
+      shareGoal = getThisWeekChallenge(DateTime.now());
+      shareStreak = getIt<WeeklyChallengeLocalDataSource>().getCurrentStreak();
     }
 
     final shareCard = ShareCard(
@@ -268,7 +278,11 @@ class _RunOverSheetState extends State<RunOverSheet>
     final shared = await ShareImageService.shareWidget(shareCard);
 
     analytics.logRunShared(
-      shareType: s.isDailyChallenge ? 'daily' : 'run',
+      shareType: s.isDailyChallenge
+          ? 'daily'
+          : s.isWeeklyChallenge
+          ? 'weekly'
+          : 'run',
       shareFormat: shared ? 'image' : 'text',
     );
 
@@ -329,452 +343,324 @@ class _RunOverSheetState extends State<RunOverSheet>
     final seconds = _summary.runDuration.inSeconds % 60;
 
     return AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            return Opacity(
-              opacity: _fadeIn.value,
-              child: Container(
-                color: Colors.black.withValues(alpha: 0.8),
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Transform.translate(
-                      offset: Offset(0, _slideUp.value),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                      // Icon — trophy for completed daily, skull for run over
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: _summary.isCompleted
-                              ? AppColors.primary.withValues(alpha: 0.15)
-                              : AppColors.error.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _summary.isCompleted
-                              ? Icons.emoji_events_rounded
-                              : Icons.dangerous_rounded,
-                          size: 36,
-                          color: _summary.isCompleted
-                              ? AppColors.primary
-                              : AppColors.error,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Text(
-                            _summary.isCompleted
-                                ? (_isClassicFinite
-                                      ? 'BOARD CLEARED!'
-                                      : 'CHALLENGE COMPLETE!')
-                                : 'RUN OVER',
-                            style: TextStyle(
-                              color: _summary.isCompleted
-                                  ? AppColors.primary
-                                  : Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 2,
-                            ),
-                            textAlign: TextAlign.center,
+      animation: _controller,
+      builder: (context, _) {
+        return Opacity(
+          opacity: _fadeIn.value,
+          child: Container(
+            color: Colors.black.withValues(alpha: 0.8),
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Transform.translate(
+                  offset: Offset(0, _slideUp.value),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
                           ),
-                          if (kDebugMode)
-                            Positioned(
-                              right: 0,
-                              child: GestureDetector(
-                                onTap: () => _showDevSummaryEditor(context),
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.withValues(alpha: 0.8),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.orange),
-                                  ),
-                                  child: const Icon(
-                                    Icons.edit,
-                                    size: 16,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (_summary.isHardcoreMode) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD32F2F).withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFFD32F2F).withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(
-                                Icons.dangerous_rounded,
-                                size: 14,
-                                color: const Color(0xFFEF5350),
-                              ),
-                              const SizedBox(width: 4),
-                              const Text(
-                                'HARDCORE',
-                                style: TextStyle(
-                                  color: Color(0xFFEF5350),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (_summary.isNewBest) ...[
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Text(
-                            'New Best!',
-                            style: TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-
-                      // Motivational hook
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text(
-                          _motivationalText,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.textSecondary.withValues(
-                              alpha: 0.9,
-                            ),
-                            fontSize: 14,
-                            fontStyle: FontStyle.italic,
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
-
-                      // Daily challenge goal progress card
-                      if (_summary.isDailyChallenge) ...[
-                        const SizedBox(height: 16),
-                        _buildDailyChallengeProgress(),
-                      ],
-
-                      const SizedBox(height: 20),
-                      // Stats
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.cardBorder),
-                        ),
-                        child: Column(
-                          children: [
-                            if (_isClassicFinite) ...[
-                              _StatRow(
-                                icon: Icons.grid_on,
-                                label: 'Board',
-                                value: ClassicConfig.fromSize(
-                                  _summary.classicSize!,
-                                ).subtitle.split('\u00b7').first.trim(),
-                                valueColor: AppColors.primary,
-                              ),
-                              _StatRow(
-                                icon: Icons.check_box_outlined,
-                                label: 'Cells Revealed',
-                                value: '${_summary.cellsRevealed}',
-                              ),
-                              _StatRow(
-                                icon: Icons.timer,
-                                label: 'Time',
-                                value: '${minutes}m ${seconds}s',
-                                isLast: true,
-                              ),
-                            ] else ...[
-                              _StatRow(
-                                icon: Icons.star,
-                                label: 'Final Score',
-                                value: '${_summary.finalScore}',
-                                valueColor: AppColors.primary,
-                              ),
-                              _StatRow(
-                                icon: Icons.grid_on,
-                                label: 'Cells Revealed',
-                                value: '${_summary.cellsRevealed}',
-                              ),
-                              _StatRow(
-                                icon: Icons.explore,
-                                label: 'Deepest Zone',
-                                value: '\u2192 ${biome.name}',
-                                valueColor: biome.primaryColor,
-                              ),
-                              _StatRow(
-                                icon: Icons.local_fire_department,
-                                label: 'Longest Streak',
-                                value: '${_summary.longestStreak}',
-                                valueColor: AppColors.warning,
-                              ),
-                              _StatRow(
-                                icon: Icons.inventory_2,
-                                label: 'Loot Collected',
-                                value: '${_summary.lootCollected}',
-                              ),
-                              _StatRow(
-                                icon: Icons.monetization_on_rounded,
-                                label: 'Coins Earned',
-                                value: '+${_summary.coinsEarned}',
-                                valueColor: const Color(0xFFFFD700),
-                              ),
-                              _StatRow(
-                                icon: Icons.timer,
-                                label: 'Run Duration',
-                                value: '${minutes}m ${seconds}s',
-                                isLast: true,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Continue via rewarded ad (once per game, not on completed runs)
-                      if (_showAdButton)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: AnimatedBuilder(
-                            animation: _pulseAnimation,
-                            builder: (context, child) {
-                              final glowAlpha =
-                                  0.25 + _pulseAnimation.value * 0.3;
-                              final scaleValue =
-                                  1.0 + _pulseAnimation.value * 0.015;
-                              return Transform.scale(
-                                scale: scaleValue,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AppColors.primary.withValues(
-                                          alpha: glowAlpha,
-                                        ),
-                                        blurRadius:
-                                            16 + _pulseAnimation.value * 8,
-                                        spreadRadius: -2,
-                                      ),
-                                    ],
-                                  ),
-                                  child: child,
-                                ),
-                              );
-                            },
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: DecoratedBox(
+                              // Icon
+                              Container(
+                                width: 56,
+                                height: 56,
                                 decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF43A047),
-                                      Color(0xFF66BB6A),
-                                      Color(0xFF43A047),
+                                  color: _summary.isCompleted
+                                      ? AppColors.primary.withValues(alpha: 0.15)
+                                      : AppColors.error.withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  _summary.isCompleted
+                                      ? Icons.emoji_events_rounded
+                                      : Icons.dangerous_rounded,
+                                  size: 30,
+                                  color: _summary.isCompleted
+                                      ? AppColors.primary
+                                      : AppColors.error,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Text(
+                                    _summary.isCompleted
+                                        ? (_isClassicFinite
+                                            ? 'BOARD CLEARED!'
+                                            : 'CHALLENGE COMPLETE!')
+                                        : 'RUN OVER',
+                                    style: TextStyle(
+                                      color: _summary.isCompleted
+                                          ? AppColors.primary
+                                          : Colors.white,
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 2,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  if (kDebugMode)
+                                    Positioned(
+                                      right: 0,
+                                      child: GestureDetector(
+                                        onTap: () => _showDevSummaryEditor(context),
+                                        child: Container(
+                                          width: 32,
+                                          height: 32,
+                                          decoration: BoxDecoration(
+                                            color: Colors.orange.withValues(alpha: 0.8),
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(color: Colors.orange),
+                                          ),
+                                          child: const Icon(Icons.edit, size: 16, color: Colors.white),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              if (_summary.isHardcoreMode) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFD32F2F).withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFD32F2F).withValues(alpha: 0.4)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.dangerous_rounded, size: 14, color: const Color(0xFFEF5350)),
+                                      const SizedBox(width: 4),
+                                      const Text(
+                                        'HARDCORE',
+                                        style: TextStyle(
+                                          color: Color(0xFFEF5350),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 1.5,
+                                        ),
+                                      ),
                                     ],
                                   ),
-                                  borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
-                                    onTap: _isLoadingAd
-                                        ? null
-                                        : _watchAdToContinue,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 16,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          if (_isLoadingAd)
-                                            const SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.5,
-                                                color: Colors.white,
+                              ],
+                              if (_summary.isNewBest) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Text(
+                                    'New Best!',
+                                    style: TextStyle(color: AppColors.primary, fontSize: 13, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text(
+                                  _motivationalText,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary.withValues(alpha: 0.9),
+                                    fontSize: 13,
+                                    fontStyle: FontStyle.italic,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
+                              if (_summary.isDailyChallenge) ...[
+                                const SizedBox(height: 12),
+                                _buildChallengeProgress(getTodayChallenge(DateTime.now())),
+                              ],
+                              if (_summary.isWeeklyChallenge) ...[
+                                const SizedBox(height: 12),
+                                _buildChallengeProgress(getThisWeekChallenge(DateTime.now())),
+                              ],
+                              const SizedBox(height: 14),
+                              _ExpandableStatsCard(
+                                initiallyExpanded: !(_summary.isDailyChallenge || _summary.isWeeklyChallenge),
+                                child: Column(
+                                  children: [
+                                    if (_isClassicFinite) ...[
+                                      _StatRow(icon: Icons.grid_on, label: 'Board', value: ClassicConfig.fromSize(_summary.classicSize!).subtitle.split('\u00b7').first.trim(), valueColor: AppColors.primary),
+                                      _StatRow(icon: Icons.check_box_outlined, label: 'Cells Revealed', value: '${_summary.cellsRevealed}'),
+                                      _StatRow(icon: Icons.timer, label: 'Time', value: '${minutes}m ${seconds}s', isLast: true),
+                                    ] else ...[
+                                      _StatRow(icon: Icons.star, label: 'Final Score', value: '${_summary.finalScore}', valueColor: AppColors.primary),
+                                      _StatRow(icon: Icons.grid_on, label: 'Cells Revealed', value: '${_summary.cellsRevealed}'),
+                                      _StatRow(icon: Icons.explore, label: 'Deepest Zone', value: '\u2192 ${biome.name}', valueColor: biome.primaryColor),
+                                      _StatRow(icon: Icons.local_fire_department, label: 'Longest Streak', value: '${_summary.longestStreak}', valueColor: AppColors.warning),
+                                      _StatRow(icon: Icons.inventory_2, label: 'Loot Collected', value: '${_summary.lootCollected}'),
+                                      _StatRow(icon: Icons.monetization_on_rounded, label: 'Coins Earned', value: '+${_summary.coinsEarned}', valueColor: const Color(0xFFFFD700)),
+                                      _StatRow(icon: Icons.timer, label: 'Run Duration', value: '${minutes}m ${seconds}s', isLast: true),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              // Continue via rewarded ad
+                              if (_showAdButton)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 14),
+                                  child: AnimatedBuilder(
+                                    animation: _pulseAnimation,
+                                    builder: (context, child) {
+                                      final glowAlpha = 0.25 + _pulseAnimation.value * 0.3;
+                                      final scaleValue = 1.0 + _pulseAnimation.value * 0.015;
+                                      return Transform.scale(
+                                        scale: scaleValue,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(14),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppColors.primary.withValues(alpha: glowAlpha),
+                                                blurRadius: 16 + _pulseAnimation.value * 8,
+                                                spreadRadius: -2,
                                               ),
-                                            )
-                                          else
-                                            const Icon(
-                                              Icons.play_circle_filled_rounded,
-                                              color: Colors.white,
-                                              size: 22,
-                                            ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            _isLoadingAd
-                                                ? 'Loading...'
-                                                : 'Continue \u2014 Watch Ad',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.5,
-                                            ),
+                                            ],
                                           ),
-                                          if (!_isLoadingAd) ...[
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.2,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              child: const Row(
-                                                mainAxisSize: MainAxisSize.min,
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: const LinearGradient(
+                                            colors: [Color(0xFF43A047), Color(0xFF66BB6A), Color(0xFF43A047)],
+                                          ),
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        child: Material(
+                                          color: Colors.transparent,
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(14),
+                                            onTap: _isLoadingAd ? null : _watchAdToContinue,
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(vertical: 16),
+                                              child: Row(
+                                                mainAxisAlignment: MainAxisAlignment.center,
                                                 children: [
-                                                  Icon(
-                                                    Icons.videocam_rounded,
-                                                    color: Colors.white,
-                                                    size: 14,
+                                                  if (_isLoadingAd)
+                                                    const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                                                  else
+                                                    const Icon(Icons.play_circle_filled_rounded, color: Colors.white, size: 22),
+                                                  const SizedBox(width: 10),
+                                                  Text(
+                                                    _isLoadingAd ? 'Loading...' : 'Continue \u2014 Watch Ad',
+                                                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 0.5),
                                                   ),
+                                                  if (!_isLoadingAd) ...[
+                                                    const SizedBox(width: 8),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white.withValues(alpha: 0.2),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: const Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [Icon(Icons.videocam_rounded, color: Colors.white, size: 14)],
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ],
                                               ),
                                             ),
-                                          ],
-                                        ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              // Share button
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: AnimatedOpacity(
+                                  opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                                  duration: const Duration(milliseconds: 400),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _otherButtonsEnabled ? _shareRun : null,
+                                      icon: const Icon(Icons.share_rounded, size: 18),
+                                      label: Text(
+                                        (_summary.isDailyChallenge || _summary.isWeeklyChallenge) && _summary.isCompleted
+                                            ? 'Share Challenge Results'
+                                            : 'Share Run',
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
+                                        foregroundColor: AppColors.primary,
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
+                              // Retry
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: AnimatedOpacity(
+                                  opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                                  duration: const Duration(milliseconds: 400),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      onPressed: _otherButtonsEnabled ? widget.onRetry : null,
+                                      icon: const Icon(Icons.refresh_rounded, size: 20),
+                                      label: const Text('Play Again'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: _otherButtonsEnabled ? AppColors.primary : AppColors.surface,
+                                        foregroundColor: Colors.white,
+                                        disabledBackgroundColor: AppColors.surface,
+                                        disabledForegroundColor: Colors.white.withValues(alpha: 0.35),
+                                        padding: const EdgeInsets.symmetric(vertical: 14),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              // Home
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: AnimatedOpacity(
+                                  opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                                  duration: const Duration(milliseconds: 400),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _otherButtonsEnabled ? widget.onHome : null,
+                                      icon: const Icon(Icons.home_rounded, size: 20),
+                                      label: const Text('Home'),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(vertical: 14),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        side: const BorderSide(color: AppColors.cardBorder),
+                                        foregroundColor: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-
-                      // Share button
-                      AnimatedOpacity(
-                        opacity: _otherButtonsEnabled ? 1.0 : 0.35,
-                        duration: const Duration(milliseconds: 400),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: _otherButtonsEnabled ? _shareRun : null,
-                            icon: const Icon(Icons.share_rounded, size: 18),
-                            label: Text(
-                              _summary.isDailyChallenge && _summary.isCompleted
-                                  ? 'Share Challenge Results'
-                                  : 'Share Run',
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              side: BorderSide(
-                                color: AppColors.primary.withValues(alpha: 0.5),
-                              ),
-                              foregroundColor: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      // Retry
-                      AnimatedOpacity(
-                        opacity: _otherButtonsEnabled ? 1.0 : 0.35,
-                        duration: const Duration(milliseconds: 400),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _otherButtonsEnabled
-                                ? widget.onRetry
-                                : null,
-                            icon: const Icon(Icons.refresh_rounded, size: 20),
-                            label: const Text('Play Again'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _otherButtonsEnabled
-                                  ? AppColors.primary
-                                  : AppColors.surface,
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: AppColors.surface,
-                              disabledForegroundColor: Colors.white.withValues(
-                                alpha: 0.35,
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      // Home
-                      AnimatedOpacity(
-                        opacity: _otherButtonsEnabled ? 1.0 : 0.35,
-                        duration: const Duration(milliseconds: 400),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: _otherButtonsEnabled
-                                ? widget.onHome
-                                : null,
-                            icon: const Icon(Icons.home_rounded, size: 20),
-                            label: const Text('Home'),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              side: const BorderSide(
-                                color: AppColors.cardBorder,
-                              ),
-                              foregroundColor: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -823,6 +709,118 @@ class _StatRow extends StatelessWidget {
               color: valueColor ?? Colors.white,
               fontSize: 14,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpandableStatsCard extends StatefulWidget {
+  final Widget child;
+  final bool initiallyExpanded;
+
+  const _ExpandableStatsCard({
+    required this.child,
+    this.initiallyExpanded = true,
+  });
+
+  @override
+  State<_ExpandableStatsCard> createState() => _ExpandableStatsCardState();
+}
+
+class _ExpandableStatsCardState extends State<_ExpandableStatsCard>
+    with SingleTickerProviderStateMixin {
+  late bool _expanded;
+  late AnimationController _animController;
+  late Animation<double> _expandAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = widget.initiallyExpanded;
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+      value: _expanded ? 1.0 : 0.0,
+    );
+    _expandAnimation = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() {
+      _expanded = !_expanded;
+      if (_expanded) {
+        _animController.forward();
+      } else {
+        _animController.reverse();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: _toggle,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.bar_chart_rounded,
+                    size: 16,
+                    color: AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Run Stats',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const Spacer(),
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 250),
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 20,
+                      color: AppColors.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SizeTransition(
+            sizeFactor: _expandAnimation,
+            axisAlignment: -1.0,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: widget.child,
             ),
           ),
         ],

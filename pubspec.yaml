@@ -53,6 +53,10 @@ dependencies:
   # Sound
   audioplayers: ^6.6.0
 
+  # Notifications
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

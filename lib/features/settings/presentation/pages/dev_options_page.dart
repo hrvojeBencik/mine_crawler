@@ -6,6 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../../../app/di.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../achievements/data/datasources/achievements_local_datasource.dart';
 import '../../../achievements/presentation/bloc/achievements_bloc.dart';
@@ -107,6 +108,11 @@ class _DevOptionsPageState extends State<DevOptionsPage>
 
           _buildSectionHeader('STREAK REWARDS'),
           _buildStreakControls(),
+
+          const Divider(height: 32),
+
+          _buildSectionHeader('NOTIFICATIONS'),
+          _buildNotificationControls(),
 
           const Divider(height: 32),
 
@@ -472,6 +478,67 @@ class _DevOptionsPageState extends State<DevOptionsPage>
               setState(() {});
             },
           ),
+        ),
+      ],
+    );
+  }
+
+  // ── Notifications ─────────────────────────────────────────────────────
+
+  Widget _buildNotificationControls() {
+    final notifService = getIt<NotificationService>();
+
+    return Column(
+      children: [
+        ListTile(
+          leading: Icon(
+            notifService.isEnabled
+                ? Icons.notifications_active_rounded
+                : Icons.notifications_off_rounded,
+            color: notifService.isEnabled
+                ? AppColors.warning
+                : AppColors.textTertiary,
+          ),
+          title: Text(
+            notifService.isEnabled
+                ? 'Reminders ON (${notifService.reminderHour.toString().padLeft(2, '0')}:${notifService.reminderMinute.toString().padLeft(2, '0')})'
+                : 'Reminders OFF',
+          ),
+          subtitle: Text(
+            'Prompt shown: ${notifService.hasShownPrompt}',
+          ),
+        ),
+        _devButton(
+          icon: Icons.notifications_rounded,
+          label: 'Send Test Notification (10s)',
+          subtitle: 'Fires a daily reminder notification in 10 seconds',
+          color: AppColors.warning,
+          onTap: () async {
+            final granted = await notifService.requestPermission();
+            if (!granted) {
+              _log('Notification permission denied');
+              if (mounted) {
+                context.showSnack('Notification permission denied');
+              }
+              return;
+            }
+            await notifService.scheduleTestNotification();
+            _log('Test notification scheduled in 10 seconds');
+            if (mounted) {
+              context.showSnack('Test notification in 10 seconds!');
+            }
+          },
+        ),
+        _devButton(
+          icon: Icons.restart_alt_rounded,
+          label: 'Reset Notification Prompt',
+          subtitle: 'Clear the "prompt shown" flag so it shows again',
+          color: AppColors.warning,
+          onTap: () async {
+            await _settingsBox.delete('notification_prompt_shown');
+            _log('Reset notification prompt flag');
+            setState(() {});
+          },
         ),
       ],
     );

@@ -12,6 +12,7 @@ import 'app/app.dart';
 import 'app/di.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/analytics_service.dart';
+import 'core/services/notification_service.dart';
 import 'core/services/remote_config_service.dart';
 import 'firebase_options.dart';
 
@@ -100,6 +101,12 @@ void main() async {
       try {
         await getIt<RemoteConfigService>().initialize();
       } catch (_) {}
+
+      try {
+        await getIt<NotificationService>().initialize();
+      } catch (e) {
+        debugPrint('NotificationService init failed: $e');
+      }
 
       runApp(const MineCrawlerApp());
     },
