@@ -43,13 +43,15 @@ abstract class GameState with _$GameState {
     @Default(0) int dailyCellsTarget,
     // Classic mode — null means normal adventure mode
     ClassicSize? classicSize,
+    // Hardcore mode — 1 HP, no loot, max danger from the start
+    @Default(false) bool isHardcoreMode,
   }) = _GameState;
 
   /// True if playing any classic variant (finite or unlimited).
   bool get isClassicMode => classicSize != null;
 
-  /// True if playing classic mode with no boosts (all classic variants).
-  bool get isVanillaMode => classicSize != null;
+  /// True if playing a mode with no boosts (classic or hardcore).
+  bool get isVanillaMode => classicSize != null || isHardcoreMode;
 
   /// True if playing a finite-board classic game (small/medium/large).
   bool get isFiniteBoard =>

@@ -11,6 +11,10 @@ import '../entities/biome_config.dart';
 class GameEngine {
   static const int chunkSize = 8;
 
+  /// Optional biome resolver override (e.g. for Hardcore Mode).
+  /// When set, used instead of [BiomeConfig.forZone] during mine generation.
+  static BiomeConfig Function(int zone)? biomeResolver;
+
   /// Tracks mine positions removed by first-click safety.
   /// Persisted across chunk pruning/regeneration and save/load.
   static final Set<String> _removedMines = {};
@@ -195,7 +199,9 @@ class GameEngine {
     final zone = getZoneForDistance(
       cellDistanceToSpawn(centerRow, centerCol, spawnRow, spawnCol),
     );
-    final biome = BiomeConfig.forZone(zone);
+    final biome = biomeResolver != null
+        ? biomeResolver!(zone)
+        : BiomeConfig.forZone(zone);
 
     List<List<bool>> mines = List.generate(
       chunkSize,
@@ -971,12 +977,17 @@ class GameEngine {
 
   // === BOARD INITIALIZATION ===
 
-  static Board createBoard(int seed, {List<String> removedMines = const []}) {
+  static Board createBoard(
+    int seed, {
+    List<String> removedMines = const [],
+    BiomeConfig Function(int zone)? overrideBiomeResolver,
+  }) {
     // Clear mine map cache for the new game
     _mineMapCache.clear();
     _removedMines
       ..clear()
       ..addAll(removedMines);
+    biomeResolver = overrideBiomeResolver;
 
     const spawnRow = 0;
     const spawnCol = 0;

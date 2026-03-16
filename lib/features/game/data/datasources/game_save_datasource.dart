@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../domain/entities/cell.dart';
 import '../../domain/entities/board.dart';
+import '../../domain/entities/hardcore_biome.dart';
 import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../../domain/engine/game_engine.dart';
@@ -17,9 +18,22 @@ class GameSaveDataSource {
     return _box.containsKey(_saveKey);
   }
 
+  /// Returns true if the saved game is a hardcore run.
+  bool isSavedGameHardcore() {
+    final raw = _box.get(_saveKey);
+    if (raw == null) return false;
+    try {
+      final data = jsonDecode(raw as String) as Map<String, dynamic>;
+      return data['isHardcoreMode'] as bool? ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> saveGame({
     required int seed,
     required bool isDailyChallenge,
+    required bool isHardcoreMode,
     required DateTime runStartTime,
     required bool canContinue,
     required int continueCount,
@@ -45,6 +59,7 @@ class GameSaveDataSource {
     final saveData = {
       'seed': seed,
       'isDailyChallenge': isDailyChallenge,
+      'isHardcoreMode': isHardcoreMode,
       'runStartTime': runStartTime.toIso8601String(),
       'canContinue': canContinue,
       'continueCount': continueCount,
@@ -112,12 +127,17 @@ class GameSaveDataSource {
       );
 
       final seed = data['seed'] as int;
+      final isHardcoreMode = data['isHardcoreMode'] as bool? ?? false;
 
       // Restore removed mines BEFORE board creation so regenerated
       // chunks produce correct adjacent counts.
       final removedMines =
           (data['removedMines'] as List?)?.cast<String>() ?? [];
-      var board = GameEngine.createBoard(seed, removedMines: removedMines);
+      var board = GameEngine.createBoard(
+        seed,
+        removedMines: removedMines,
+        overrideBiomeResolver: isHardcoreMode ? HardcoreBiome.forZone : null,
+      );
       board = board.copyWith(
         viewportX: (data['viewportX'] as num).toDouble(),
         viewportY: (data['viewportY'] as num).toDouble(),
@@ -141,6 +161,7 @@ class GameSaveDataSource {
       return GameSaveState(
         seed: seed,
         isDailyChallenge: data['isDailyChallenge'] as bool,
+        isHardcoreMode: isHardcoreMode,
         runStartTime: DateTime.parse(data['runStartTime'] as String),
         canContinue: data['canContinue'] as bool,
         continueCount: data['continueCount'] as int,
@@ -162,6 +183,7 @@ class GameSaveDataSource {
 class GameSaveState {
   final int seed;
   final bool isDailyChallenge;
+  final bool isHardcoreMode;
   final DateTime runStartTime;
   final bool canContinue;
   final int continueCount;
@@ -171,6 +193,7 @@ class GameSaveState {
   const GameSaveState({
     required this.seed,
     required this.isDailyChallenge,
+    this.isHardcoreMode = false,
     required this.runStartTime,
     required this.canContinue,
     required this.continueCount,

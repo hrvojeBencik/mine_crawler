@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/di.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../onboarding/data/datasources/onboarding_local_datasource.dart';
+import 'dart:async';
+
+import '../bloc/game_bloc.dart';
+import '../bloc/game_state.dart';
 
 class GameOnboardingOverlay extends StatefulWidget {
   const GameOnboardingOverlay({super.key});
@@ -15,10 +20,13 @@ class GameOnboardingOverlay extends StatefulWidget {
 
 class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
     with SingleTickerProviderStateMixin {
-  static const int _tutorialId = 1; // Different from full-screen onboarding (0)
+  static const int _tutorialId = 1; // Regular in-game tutorial
+  static const int _hardcoreTutorialId = 2; // Hardcore mode tutorial
 
   int _currentPage = 0;
   bool _visible = false;
+  bool _isHardcoreTutorial = false;
+  bool _checkedOnce = false;
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
   late Animation<double> _fadeAnimation;
@@ -41,6 +49,30 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
     ),
   ];
 
+  static const _hardcoreSlides = [
+    _Slide(
+      icon: Icons.local_fire_department_rounded,
+      title: 'Hardcore Mode',
+      subtitle:
+          'You have only 1 HP. One mine hit and your run is over. Tread carefully.',
+      accentColor: Color(0xFFEF5350),
+    ),
+    _Slide(
+      icon: Icons.block_rounded,
+      title: 'No power-ups or loot',
+      subtitle:
+          'No scanners, shields, or medkits. Your instincts are your only tool.',
+      accentColor: Color(0xFFEF5350),
+    ),
+    _Slide(
+      icon: Icons.trending_up_rounded,
+      title: 'Maximum danger from the start',
+      subtitle:
+          'Mine density is high, clusters spawn early, and shadow mines lurk in deeper zones.',
+      accentColor: Color(0xFFEF5350),
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -58,14 +90,45 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
     _fadeAnimation = Tween<double>(begin: 0, end: 1).animate(
       CurvedAnimation(parent: _slideController, curve: Curves.easeOut),
     );
-    _checkAndShow();
   }
 
-  void _checkAndShow() {
+  StreamSubscription<GameState>? _blocSub;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_checkedOnce) {
+      _checkedOnce = true;
+      final bloc = context.read<GameBloc>();
+      if (bloc.state.status == GameStatus.playing) {
+        _showIfNeeded(bloc.state.isHardcoreMode);
+      } else {
+        // Wait for the first playing state to know the actual game mode
+        _blocSub = bloc.stream.firstWhere(
+          (s) => s.status == GameStatus.playing,
+        ).asStream().listen((state) {
+          if (mounted) _showIfNeeded(state.isHardcoreMode);
+        });
+      }
+    }
+  }
+
+  void _showIfNeeded(bool isHardcore) {
     final ds = getIt<OnboardingLocalDataSource>();
-    if (!ds.hasCompletedTutorial(_tutorialId)) {
-      setState(() => _visible = true);
-      // Slight delay so the game loads first
+
+    if (isHardcore && !ds.hasCompletedTutorial(_hardcoreTutorialId)) {
+      setState(() {
+        _visible = true;
+        _isHardcoreTutorial = true;
+      });
+      Future.delayed(const Duration(milliseconds: 600), () {
+        if (mounted) _slideController.forward();
+      });
+    } else if (!isHardcore && !ds.hasCompletedTutorial(_tutorialId)) {
+      setState(() {
+        _visible = true;
+        _isHardcoreTutorial = false;
+      });
       Future.delayed(const Duration(milliseconds: 600), () {
         if (mounted) _slideController.forward();
       });
@@ -74,12 +137,16 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
 
   @override
   void dispose() {
+    _blocSub?.cancel();
     _slideController.dispose();
     super.dispose();
   }
 
+  List<_Slide> get _activeSlides =>
+      _isHardcoreTutorial ? _hardcoreSlides : _slides;
+
   void _onNext() {
-    if (_currentPage < _slides.length - 1) {
+    if (_currentPage < _activeSlides.length - 1) {
       setState(() => _currentPage++);
     } else {
       _dismiss();
@@ -88,7 +155,8 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
 
   Future<void> _dismiss() async {
     final ds = getIt<OnboardingLocalDataSource>();
-    await ds.markTutorialCompleted(_tutorialId);
+    final tutorialId = _isHardcoreTutorial ? _hardcoreTutorialId : _tutorialId;
+    await ds.markTutorialCompleted(tutorialId);
     await _slideController.reverse();
     if (mounted) setState(() => _visible = false);
   }
@@ -104,6 +172,9 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
     }
 
     final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final slides = _activeSlides;
+    final slide = slides[_currentPage];
+    final accent = slide.accentColor ?? AppColors.primary;
 
     return Positioned(
       bottom: 0,
@@ -119,6 +190,9 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
               borderRadius: 24,
               blur: 20,
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+              borderColor: _isHardcoreTutorial
+                  ? const Color(0xFFEF5350).withAlpha(60)
+                  : null,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,26 +203,36 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
                     switchOutCurve: Curves.easeIn,
                     child: _SlideContent(
                       key: ValueKey<int>(_currentPage),
-                      slide: _slides[_currentPage],
+                      slide: slide,
                     ),
                   ),
                   const SizedBox(height: 20),
-                  _PageDots(count: _slides.length, current: _currentPage),
+                  _PageDots(
+                    count: slides.length,
+                    current: _currentPage,
+                    activeColor: accent,
+                  ),
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: AnimatedButton(
                       onPressed: _onNext,
-                      gradient: AppColors.primaryGradient,
+                      gradient: _isHardcoreTutorial
+                          ? const LinearGradient(
+                              colors: [Color(0xFF8B0000), Color(0xFFB71C1C)],
+                            )
+                          : AppColors.primaryGradient,
                       borderRadius: 16,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       child: Center(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 200),
                           child: Text(
-                            _currentPage < _slides.length - 1
+                            _currentPage < slides.length - 1
                                 ? 'Next'
-                                : 'Start Crawling',
+                                : _isHardcoreTutorial
+                                    ? 'Enter Hardcore'
+                                    : 'Start Crawling',
                             key: ValueKey<int>(_currentPage),
                             style: const TextStyle(
                               color: AppColors.textPrimary,
@@ -177,6 +261,7 @@ class _SlideContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = slide.accentColor ?? AppColors.primary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -185,10 +270,10 @@ class _SlideContent extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: AppColors.primary.withAlpha(40),
+            color: accent.withAlpha(40),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(slide.icon, color: AppColors.primary, size: 24),
+          child: Icon(slide.icon, color: accent, size: 24),
         ),
         const SizedBox(height: 16),
         Text(
@@ -217,7 +302,12 @@ class _SlideContent extends StatelessWidget {
 class _PageDots extends StatelessWidget {
   final int count;
   final int current;
-  const _PageDots({required this.count, required this.current});
+  final Color activeColor;
+  const _PageDots({
+    required this.count,
+    required this.current,
+    this.activeColor = AppColors.primary,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +321,7 @@ class _PageDots extends StatelessWidget {
           width: active ? 24 : 8,
           height: 8,
           decoration: BoxDecoration(
-            color: active ? AppColors.primary : AppColors.textTertiary,
+            color: active ? activeColor : AppColors.textTertiary,
             borderRadius: BorderRadius.circular(4),
           ),
         );
@@ -244,9 +334,11 @@ class _Slide {
   final IconData icon;
   final String title;
   final String subtitle;
+  final Color? accentColor;
   const _Slide({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.accentColor,
   });
 }

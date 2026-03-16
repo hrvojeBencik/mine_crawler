@@ -114,6 +114,7 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
     bool resumeSaved = false,
     _i16.ClassicSize? classicSize,
     DateTime? dailyChallengeDate,
+    bool isHardcoreMode = false,
     List<_i14.PageRouteInfo>? children,
   }) : super(
          GameRoute.name,
@@ -124,6 +125,7 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
            resumeSaved: resumeSaved,
            classicSize: classicSize,
            dailyChallengeDate: dailyChallengeDate,
+           isHardcoreMode: isHardcoreMode,
          ),
          initialChildren: children,
        );
@@ -143,6 +145,7 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
         resumeSaved: args.resumeSaved,
         classicSize: args.classicSize,
         dailyChallengeDate: args.dailyChallengeDate,
+        isHardcoreMode: args.isHardcoreMode,
       );
     },
   );
@@ -156,6 +159,7 @@ class GameRouteArgs {
     this.resumeSaved = false,
     this.classicSize,
     this.dailyChallengeDate,
+    this.isHardcoreMode = false,
   });
 
   final _i15.Key? key;
@@ -170,9 +174,11 @@ class GameRouteArgs {
 
   final DateTime? dailyChallengeDate;
 
+  final bool isHardcoreMode;
+
   @override
   String toString() {
-    return 'GameRouteArgs{key: $key, seed: $seed, isDailyChallenge: $isDailyChallenge, resumeSaved: $resumeSaved, classicSize: $classicSize, dailyChallengeDate: $dailyChallengeDate}';
+    return 'GameRouteArgs{key: $key, seed: $seed, isDailyChallenge: $isDailyChallenge, resumeSaved: $resumeSaved, classicSize: $classicSize, dailyChallengeDate: $dailyChallengeDate, isHardcoreMode: $isHardcoreMode}';
   }
 
   @override
@@ -184,7 +190,8 @@ class GameRouteArgs {
         isDailyChallenge == other.isDailyChallenge &&
         resumeSaved == other.resumeSaved &&
         classicSize == other.classicSize &&
-        dailyChallengeDate == other.dailyChallengeDate;
+        dailyChallengeDate == other.dailyChallengeDate &&
+        isHardcoreMode == other.isHardcoreMode;
   }
 
   @override
@@ -194,7 +201,8 @@ class GameRouteArgs {
       isDailyChallenge.hashCode ^
       resumeSaved.hashCode ^
       classicSize.hashCode ^
-      dailyChallengeDate.hashCode;
+      dailyChallengeDate.hashCode ^
+      isHardcoreMode.hashCode;
 }
 
 /// generated route for

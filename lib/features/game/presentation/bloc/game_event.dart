@@ -7,6 +7,7 @@ part 'game_event.freezed.dart';
 @freezed
 abstract class GameEvent with _$GameEvent {
   const factory GameEvent.startRun({int? seed, ClassicSize? classicSize}) = StartRun;
+  const factory GameEvent.startHardcoreRun({int? seed}) = StartHardcoreRun;
   const factory GameEvent.startDailyChallenge({required DateTime date}) = StartDailyChallenge;
   const factory GameEvent.revealCell({required int row, required int col}) =
       RevealCell;

@@ -28,6 +28,7 @@ class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   GameStats _stats = const GameStats();
   bool _hasSavedGame = false;
+  bool _savedGameIsHardcore = false;
   bool _dailyCompleted = false;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -77,6 +78,8 @@ class _HomePageState extends State<HomePage>
       setState(() {
         _stats = statsSource.getStats();
         _hasSavedGame = saveSource.hasSavedGame();
+        _savedGameIsHardcore =
+            _hasSavedGame && saveSource.isSavedGameHardcore();
         _dailyCompleted = dailySource.hasCompletedToday();
       });
     } catch (_) {}
@@ -100,8 +103,13 @@ class _HomePageState extends State<HomePage>
                 _buildNewRunButton(),
                 const SizedBox(height: 10),
                 _buildClassicModeButton(),
-              ] else
+                const SizedBox(height: 10),
+                _buildHardcoreModeButton(),
+              ] else ...[
                 _buildPlayButton(),
+                const SizedBox(height: 10),
+                _buildHardcoreModeButton(),
+              ],
               const SizedBox(height: 28),
               _buildDailyChallengeCard(),
               const SizedBox(height: 20),
@@ -366,6 +374,7 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildContinueButton() {
+    final isHC = _savedGameIsHardcore;
     return SizedBox(
       width: double.infinity,
       child: AnimatedButton(
@@ -373,19 +382,26 @@ class _HomePageState extends State<HomePage>
           await context.router.push(GameRoute(resumeSaved: true));
           if (mounted) _loadData();
         },
+        gradient: isHC
+            ? const LinearGradient(
+                colors: [Color(0xFF8B0000), Color(0xFFB71C1C)],
+              )
+            : null,
         borderRadius: 16,
         padding: const EdgeInsets.symmetric(vertical: 18),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.play_arrow_rounded,
+            Icon(
+              isHC
+                  ? Icons.local_fire_department_rounded
+                  : Icons.play_arrow_rounded,
               color: AppColors.textPrimary,
               size: 30,
             ),
             const SizedBox(width: 8),
             Text(
-              'CONTINUE RUN',
+              isHC ? 'CONTINUE HARDCORE' : 'CONTINUE RUN',
               style: context.textTheme.titleLarge?.copyWith(
                 color: AppColors.textPrimary,
                 fontWeight: FontWeight.w800,
@@ -478,6 +494,79 @@ class _HomePageState extends State<HomePage>
                     Icons.expand_more_rounded,
                     size: 18,
                     color: Colors.white.withAlpha(120),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHardcoreModeButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF8B0000), Color(0xFFB71C1C)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFD32F2F).withAlpha(60),
+              blurRadius: 12,
+              spreadRadius: -2,
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () async {
+              await context.router.push(GameRoute(isHardcoreMode: true));
+              if (mounted) _loadData();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 22,
+                    color: Color(0xFFFF8A80),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'HARDCORE',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withAlpha(20),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      '1 HP \u00b7 No loot',
+                      style: TextStyle(
+                        color: Color(0xFFFFCDD2),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),

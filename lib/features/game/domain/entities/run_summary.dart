@@ -21,5 +21,6 @@ abstract class RunSummary with _$RunSummary {
     @Default(false) bool isCompleted,
     @Default(0) int coinsEarned,
     ClassicSize? classicSize,
+    @Default(false) bool isHardcoreMode,
   }) = _RunSummary;
 }

@@ -35,6 +35,7 @@ class GamePage extends StatelessWidget {
   final bool resumeSaved;
   final ClassicSize? classicSize;
   final DateTime? dailyChallengeDate;
+  final bool isHardcoreMode;
 
   const GamePage({
     super.key,
@@ -43,6 +44,7 @@ class GamePage extends StatelessWidget {
     this.resumeSaved = false,
     this.classicSize,
     this.dailyChallengeDate,
+    this.isHardcoreMode = false,
   });
 
   @override
@@ -56,6 +58,8 @@ class GamePage extends StatelessWidget {
           bloc.add(
             StartDailyChallenge(date: dailyChallengeDate ?? DateTime.now()),
           );
+        } else if (isHardcoreMode) {
+          bloc.add(StartHardcoreRun(seed: seed));
         } else {
           bloc.add(StartRun(seed: seed, classicSize: classicSize));
         }
@@ -200,9 +204,9 @@ class _GamePageBodyState extends State<_GamePageBody>
                         // Hide inventory bar in classic mode
                         BlocBuilder<GameBloc, GameState>(
                           buildWhen: (prev, curr) =>
-                              prev.isClassicMode != curr.isClassicMode,
+                              prev.isVanillaMode != curr.isVanillaMode,
                           builder: (context, state) {
-                            if (state.isClassicMode) {
+                            if (state.isVanillaMode) {
                               return const SizedBox.shrink();
                             }
                             return const InventoryBar();
@@ -247,6 +251,7 @@ class _GamePageBodyState extends State<_GamePageBody>
                           Positioned.fill(
                             child: ZoneTransitionOverlay(
                               zone: state.transitionZone,
+                              isHardcoreMode: state.isHardcoreMode,
                             ),
                           ),
 

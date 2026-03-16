@@ -461,7 +461,7 @@ class AnalyticsService {
   }) async {
     await _log(AnalyticsEvents.runShared, {
       AnalyticsParams.shareType: shareType,
-      if (shareFormat != null) AnalyticsParams.shareFormat: shareFormat,
+      AnalyticsParams.shareFormat: ?shareFormat,
     });
   }
 

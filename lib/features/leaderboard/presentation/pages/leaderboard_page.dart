@@ -98,6 +98,21 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
               },
             ),
           ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _ModeChip(
+              label: 'Hardcore',
+              isSelected: _selectedMode == 'hardcore',
+              accentColor: const Color(0xFFEF5350),
+              onTap: () {
+                setState(() {
+                  _selectedMode = 'hardcore';
+                  _selectedClassicSize = null;
+                });
+                _loadScores();
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -230,27 +245,30 @@ class _ModeChip extends StatelessWidget {
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
+  final Color? accentColor;
 
   const _ModeChip({
     required this.label,
     required this.isSelected,
     required this.onTap,
+    this.accentColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = accentColor ?? AppColors.primary;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.primary.withAlpha(40)
+              ? color.withAlpha(40)
               : AppColors.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
-                ? AppColors.primary
+                ? color
                 : AppColors.cardBorder.withAlpha(80),
           ),
         ),
@@ -258,7 +276,7 @@ class _ModeChip extends StatelessWidget {
           label,
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: isSelected ? AppColors.primary : AppColors.textSecondary,
+            color: isSelected ? color : AppColors.textSecondary,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
           ),
         ),

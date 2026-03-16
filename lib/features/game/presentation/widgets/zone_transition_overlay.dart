@@ -2,11 +2,17 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import '../../domain/entities/biome_config.dart';
+import '../../domain/entities/hardcore_biome.dart';
 
 class ZoneTransitionOverlay extends StatefulWidget {
   final int zone;
+  final bool isHardcoreMode;
 
-  const ZoneTransitionOverlay({super.key, required this.zone});
+  const ZoneTransitionOverlay({
+    super.key,
+    required this.zone,
+    this.isHardcoreMode = false,
+  });
 
   @override
   State<ZoneTransitionOverlay> createState() => _ZoneTransitionOverlayState();
@@ -87,9 +93,52 @@ class _ZoneTransitionOverlayState extends State<ZoneTransitionOverlay>
     super.dispose();
   }
 
+  /// Returns warning chips for mechanics that first appear in this zone.
+  List<Widget> _mechanicWarnings(BiomeConfig biome) {
+    final zone = widget.zone;
+    final isHC = widget.isHardcoreMode;
+    final warnings = <Widget>[];
+
+    // Check if a mechanic is NEW in this zone (wasn't in the previous zone)
+    final prevBiome = zone > 1
+        ? (isHC ? HardcoreBiome.forZone(zone - 1) : BiomeConfig.forZone(zone - 1))
+        : null;
+
+    if (biome.shadowMineChance > 0 &&
+        (prevBiome == null || prevBiome.shadowMineChance == 0)) {
+      warnings.add(_WarningChip(
+        icon: Icons.visibility_off_rounded,
+        label: 'Shadow mines — invisible to numbers',
+        color: const Color(0xFFCE93D8),
+      ));
+    }
+
+    if (biome.hotCellChance > 0 &&
+        (prevBiome == null || prevBiome.hotCellChance == 0)) {
+      warnings.add(_WarningChip(
+        icon: Icons.whatshot_rounded,
+        label: 'Hot cells — block cascade',
+        color: const Color(0xFFFF5722),
+      ));
+    }
+
+    if (biome.mineClusterChance > 0 &&
+        (prevBiome == null || prevBiome.mineClusterChance == 0)) {
+      warnings.add(_WarningChip(
+        icon: Icons.hub_rounded,
+        label: 'Mine clusters',
+        color: const Color(0xFFFF9800),
+      ));
+    }
+
+    return warnings;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final biome = BiomeConfig.forZone(widget.zone);
+    final biome = widget.isHardcoreMode
+        ? HardcoreBiome.forZone(widget.zone)
+        : BiomeConfig.forZone(widget.zone);
     final screenSize = MediaQuery.of(context).size;
 
     return AnimatedBuilder(
@@ -362,6 +411,16 @@ class _ZoneTransitionOverlayState extends State<ZoneTransitionOverlay>
                                 ],
                               ),
                             ),
+                            // New mechanic warnings
+                            if (_mechanicWarnings(biome).isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                alignment: WrapAlignment.center,
+                                children: _mechanicWarnings(biome),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -373,6 +432,45 @@ class _ZoneTransitionOverlayState extends State<ZoneTransitionOverlay>
           ),
         );
       },
+    );
+  }
+}
+
+class _WarningChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  const _WarningChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

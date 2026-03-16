@@ -113,6 +113,14 @@ class _RunOverSheetState extends State<RunOverSheet>
   String get _motivationalText {
     final s = _summary;
 
+    // Hardcore messages
+    if (s.isHardcoreMode) {
+      if (s.finalScore > 5000) return 'Legendary hardcore run! Only the elite survive that long.';
+      if (s.deepestZone >= 3) return 'Zone ${s.deepestZone} in hardcore? You\'re built different.';
+      if (s.cellsRevealed >= 50) return '${s.cellsRevealed} cells with 1 HP — impressive.';
+      return 'Hardcore is unforgiving. Every cell counts.';
+    }
+
     // Classic finite board messages
     if (_isClassicFinite) {
       if (s.isCompleted) {
@@ -285,7 +293,7 @@ class _RunOverSheetState extends State<RunOverSheet>
     final seconds = s.runDuration.inSeconds % 60;
 
     final text = StringBuffer()
-      ..writeln('Mine Crawler')
+      ..writeln('Mine Crawler${s.isHardcoreMode ? ' [HARDCORE]' : ''}')
       ..writeln('Score: ${s.finalScore}')
       ..writeln('Deepest: ${biome.name}')
       ..writeln('Streak: ${s.longestStreak}')
@@ -398,6 +406,42 @@ class _RunOverSheetState extends State<RunOverSheet>
                             ),
                         ],
                       ),
+                      if (_summary.isHardcoreMode) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD32F2F).withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFD32F2F).withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.dangerous_rounded,
+                                size: 14,
+                                color: const Color(0xFFEF5350),
+                              ),
+                              const SizedBox(width: 4),
+                              const Text(
+                                'HARDCORE',
+                                style: TextStyle(
+                                  color: Color(0xFFEF5350),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (_summary.isNewBest) ...[
                         const SizedBox(height: 8),
                         Container(

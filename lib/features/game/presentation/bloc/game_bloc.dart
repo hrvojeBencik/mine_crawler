@@ -26,6 +26,7 @@ import '../../domain/engine/game_engine.dart';
 import '../../domain/entities/board.dart';
 import '../../domain/entities/cell.dart';
 import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/hardcore_biome.dart';
 import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../../domain/entities/run_summary.dart';
@@ -60,6 +61,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this._analyticsService,
   ) : super(const GameState()) {
     on<StartRun>(_onStartRun);
+    on<StartHardcoreRun>(_onStartHardcoreRun);
     on<StartDailyChallenge>(_onStartDailyChallenge);
     on<ResumeSavedGame>(_onResumeSavedGame);
     on<RevealCell>(_onRevealCell);
@@ -96,6 +98,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       _gameSaveSource.saveGame(
         seed: state.seed,
         isDailyChallenge: state.isDailyChallenge,
+        isHardcoreMode: state.isHardcoreMode,
         runStartTime: state.runStartTime ?? DateTime.now(),
         canContinue: state.canContinue,
         continueCount: state.continueCount,
@@ -127,7 +130,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       );
       player = PlayerState(hp: config.lives, maxHp: config.lives);
     } else {
-      // Normal adventure or unlimited classic
+      // Normal adventure or unlimited classic — clear any previous biome resolver
       board = GameEngine.createBoard(seed);
       player = const PlayerState();
     }
@@ -153,6 +156,34 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         runStartTime: DateTime.now(),
         canContinue: true,
         classicSize: classicSize,
+      ),
+    );
+  }
+
+  void _onStartHardcoreRun(StartHardcoreRun event, Emitter<GameState> emit) {
+    final seed = event.seed ?? Random().nextInt(999999999);
+    final board = GameEngine.createBoard(
+      seed,
+      overrideBiomeResolver: HardcoreBiome.forZone,
+    );
+    const player = PlayerState(hp: 1, maxHp: 1);
+
+    _soundService.play(GameSound.buttonTap);
+    _soundService.playBiomeAmbient(1);
+    _statsSource.recordRunPlayed();
+    _gameSaveSource.deleteSave();
+
+    _analyticsService.logRunStarted(mode: 'hardcore', seed: seed);
+
+    emit(
+      GameState(
+        status: GameStatus.playing,
+        board: board,
+        player: player,
+        seed: seed,
+        runStartTime: DateTime.now(),
+        canContinue: true,
+        isHardcoreMode: true,
       ),
     );
   }
@@ -226,6 +257,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         player: save.player,
         seed: save.seed,
         isDailyChallenge: save.isDailyChallenge,
+        isHardcoreMode: save.isHardcoreMode,
         dailyChallengeGoal: goal,
         dailyChallengeDate: dailyDate,
         dailyCellsTarget: goal?.target ?? 0,
@@ -709,14 +741,18 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     final mode = state.isDailyChallenge
         ? 'daily'
-        : state.classicSize != null
-            ? 'classic'
-            : 'endless';
+        : state.isHardcoreMode
+            ? 'hardcore'
+            : state.classicSize != null
+                ? 'classic'
+                : 'endless';
     _analyticsService.logRunRetried(mode: mode);
 
     if (state.isDailyChallenge && state.dailyChallengeDate != null) {
       // Restart with the same date so seed and goal stay consistent
       add(StartDailyChallenge(date: state.dailyChallengeDate!));
+    } else if (state.isHardcoreMode) {
+      add(const StartHardcoreRun());
     } else {
       add(StartRun(classicSize: state.classicSize));
     }
@@ -733,9 +769,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           : 0;
       final mode = state.isDailyChallenge
           ? 'daily'
-          : state.classicSize != null
-              ? 'classic'
-              : 'endless';
+          : state.isHardcoreMode
+              ? 'hardcore'
+              : state.classicSize != null
+                  ? 'classic'
+                  : 'endless';
       _analyticsService.logRunQuit(
         mode: mode,
         score: state.player.score,
@@ -750,6 +788,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       _gameSaveSource.saveGame(
         seed: state.seed,
         isDailyChallenge: state.isDailyChallenge,
+        isHardcoreMode: state.isHardcoreMode,
         runStartTime: state.runStartTime ?? DateTime.now(),
         canContinue: state.canContinue,
         continueCount: state.continueCount,
@@ -773,6 +812,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     await _gameSaveSource.saveGame(
       seed: state.seed,
       isDailyChallenge: state.isDailyChallenge,
+      isHardcoreMode: state.isHardcoreMode,
       runStartTime: state.runStartTime ?? DateTime.now(),
       canContinue: state.canContinue,
       continueCount: state.continueCount,
@@ -887,6 +927,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       isDailyChallenge: state.isDailyChallenge,
       isCompleted: isCompleted,
       classicSize: state.classicSize,
+      isHardcoreMode: state.isHardcoreMode,
     );
   }
 
@@ -894,9 +935,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   void _recordRunEnd(RunSummary summary, PlayerState player) {
     final mode = summary.isDailyChallenge
         ? 'daily'
-        : summary.classicSize != null
-            ? 'classic'
-            : 'endless';
+        : summary.isHardcoreMode
+            ? 'hardcore'
+            : summary.classicSize != null
+                ? 'classic'
+                : 'endless';
     _analyticsService.logRunEnded(
       score: summary.finalScore,
       cellsRevealed: summary.cellsRevealed,
@@ -969,7 +1012,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final user = _authRepository.getCurrentUser();
     if (user == null) return;
 
-    final mode = summary.classicSize != null ? 'classic' : 'endless';
+    final mode = summary.isHardcoreMode
+        ? 'hardcore'
+        : summary.classicSize != null
+            ? 'classic'
+            : 'endless';
     final classicSizeName = summary.classicSize?.name;
 
     final entry = lb.LeaderboardEntry(
