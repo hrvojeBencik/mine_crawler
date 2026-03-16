@@ -191,8 +191,8 @@ class _GamePageBodyState extends State<_GamePageBody>
                                 );
                                 getIt<AnalyticsService>()
                                     .logInteractionModeChanged(
-                                  mode: _isFlagMode ? 'flag' : 'reveal',
-                                );
+                                      mode: _isFlagMode ? 'flag' : 'reveal',
+                                    );
                               });
                             },
                           ),

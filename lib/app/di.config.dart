@@ -33,6 +33,10 @@ import '../features/coins/data/datasources/coins_local_datasource.dart'
     as _i412;
 import '../features/daily_challenge/data/datasources/daily_challenge_local_datasource.dart'
     as _i1070;
+import '../features/feedback/data/repositories/feedback_repository_impl.dart'
+    as _i326;
+import '../features/feedback/domain/repositories/feedback_repository.dart'
+    as _i1011;
 import '../features/game/data/datasources/game_save_datasource.dart' as _i1014;
 import '../features/game/presentation/bloc/game_bloc.dart' as _i744;
 import '../features/leaderboard/data/repositories/leaderboard_repository_impl.dart'
@@ -101,6 +105,9 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i291.SubscriptionRepository>(),
         gh<_i267.AnalyticsService>(),
       ),
+    );
+    gh.lazySingleton<_i1011.FeedbackRepository>(
+      () => _i326.FeedbackRepositoryImpl(),
     );
     gh.lazySingleton<_i638.AchievementsRepository>(
       () => _i970.AchievementsRepositoryImpl(

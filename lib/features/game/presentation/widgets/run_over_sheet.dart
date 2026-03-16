@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../app/di.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/share_image_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
@@ -16,6 +17,7 @@ import '../../../daily_challenge/domain/daily_challenge_share.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/run_summary.dart';
+import 'share_card.dart';
 
 class RunOverSheet extends StatefulWidget {
   final RunSummary summary;
@@ -237,14 +239,34 @@ class _RunOverSheetState extends State<RunOverSheet>
     );
   }
 
-  void _shareRun() {
+  Future<void> _shareRun() async {
     final s = _summary;
     final analytics = getIt<AnalyticsService>();
-    analytics.logRunShared(
-      shareType: s.isDailyChallenge ? 'daily' : 'run',
+
+    // Build share card and try image share first
+    DailyChallengeGoal? shareGoal;
+    int shareStreak = 0;
+    if (s.isDailyChallenge) {
+      shareGoal = getTodayChallenge(DateTime.now());
+      shareStreak = getIt<DailyChallengeLocalDataSource>().getCurrentStreak();
+    }
+
+    final shareCard = ShareCard(
+      summary: s,
+      dailyChallengeGoal: shareGoal,
+      dailyStreak: shareStreak,
     );
 
-    // Use daily challenge share format if this was a completed daily challenge
+    final shared = await ShareImageService.shareWidget(shareCard);
+
+    analytics.logRunShared(
+      shareType: s.isDailyChallenge ? 'daily' : 'run',
+      shareFormat: shared ? 'image' : 'text',
+    );
+
+    if (shared) return;
+
+    // Text fallback
     if (s.isDailyChallenge && s.isCompleted) {
       final now = DateTime.now();
       final goal = getTodayChallenge(now);
@@ -299,20 +321,20 @@ class _RunOverSheetState extends State<RunOverSheet>
     final seconds = _summary.runDuration.inSeconds % 60;
 
     return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        return Opacity(
-          opacity: _fadeIn.value,
-          child: Container(
-            color: Colors.black.withValues(alpha: 0.8),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Transform.translate(
-                  offset: Offset(0, _slideUp.value),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+          animation: _controller,
+          builder: (context, _) {
+            return Opacity(
+              opacity: _fadeIn.value,
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.8),
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Transform.translate(
+                      offset: Offset(0, _slideUp.value),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
                       // Icon — trophy for completed daily, skull for run over
                       Container(
                         width: 64,

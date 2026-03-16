@@ -5,9 +5,13 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../../../app/di.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../app/router.gr.dart';
+import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/share_image_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../game/domain/entities/run_summary.dart';
+import '../../../game/presentation/widgets/share_card.dart';
 import '../../../game/domain/engine/game_engine.dart';
 import '../../data/datasources/daily_challenge_local_datasource.dart';
 import '../../domain/daily_challenge_pool.dart';
@@ -353,7 +357,40 @@ class _DailyChallengePageState extends State<DailyChallengePage> {
     );
   }
 
-  void _shareDailyResult() {
+  Future<void> _shareDailyResult() async {
+    final analytics = getIt<AnalyticsService>();
+
+    final shareCard = ShareCard(
+      summary: RunSummary(
+        finalScore: _bestScore,
+        cellsRevealed: 0,
+        minesHit: 0,
+        longestStreak: 0,
+        deepestZone: 1,
+        lootCollected: 0,
+        runDuration: Duration.zero,
+        timestamp: _today,
+        seed: _todaySeed,
+        isDailyChallenge: true,
+        isCompleted: _hasCompleted,
+      ),
+      dailyChallengeGoal: _todayGoal,
+      dailyStreak: _currentStreak,
+    );
+
+    final shared = await ShareImageService.shareWidget(
+      shareCard,
+      subject: 'Mine Crawler Daily',
+    );
+
+    analytics.logRunShared(
+      shareType: 'daily',
+      shareFormat: shared ? 'image' : 'text',
+    );
+
+    if (shared) return;
+
+    // Text fallback
     DailyChallengeShare.shareFromPage(
       goal: _todayGoal,
       date: _today,
