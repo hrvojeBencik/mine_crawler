@@ -28,6 +28,7 @@ import '../../data/datasources/game_save_datasource.dart';
 import '../../domain/engine/game_engine.dart';
 import '../../domain/entities/board.dart';
 import '../../domain/entities/cell.dart';
+import '../../domain/entities/chunk.dart';
 import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/hardcore_biome.dart';
 import '../../domain/entities/player_state.dart';
@@ -639,6 +640,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   /// Remove chunks far from the current viewport center to cap memory.
+  /// Never prunes chunks that contain revealed, flagged, or detonated cells
+  /// — only untouched (all-unrevealed) chunks are eligible for removal.
   Board _pruneDistantChunks(Board board) {
     const effectiveSize = 42.0; // cellSize + gap
     const cs = GameEngine.chunkSize;
@@ -650,15 +653,23 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final centerChunkY = (centerWorldX / (effectiveSize * cs)).floor();
 
     const maxChunkDist = 5;
-    final pruned = Map<String, dynamic>.from(board.chunks);
-    pruned.removeWhere((key, _) {
+    final pruned = Map<String, Chunk>.from(board.chunks);
+    pruned.removeWhere((key, chunk) {
       final parts = key.split(',');
       if (parts.length != 2) return false;
       final cx = int.tryParse(parts[0]) ?? 0;
       final cy = int.tryParse(parts[1]) ?? 0;
       final dx = (cx - centerChunkX).abs();
       final dy = (cy - centerChunkY).abs();
-      return dx > maxChunkDist || dy > maxChunkDist;
+      if (dx <= maxChunkDist && dy <= maxChunkDist) return false;
+
+      // Keep chunks that have any player-interacted cells
+      for (final row in chunk.cells) {
+        for (final cell in row) {
+          if (cell.state != CellState.unrevealed) return false;
+        }
+      }
+      return true;
     });
 
     if (pruned.length == board.chunks.length) return board;
