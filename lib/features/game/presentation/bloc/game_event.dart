@@ -44,6 +44,7 @@ abstract class GameEvent with _$GameEvent {
   const factory GameEvent.quitRun() = QuitRun;
   const factory GameEvent.dismissMineHitOverlay() = DismissMineHitOverlay;
   const factory GameEvent.dismissZoneTransition() = DismissZoneTransition;
+  const factory GameEvent.dismissBiomeCleared() = DismissBiomeCleared;
   const factory GameEvent.resumeSavedGame() = ResumeSavedGame;
   const factory GameEvent.saveGame() = SaveGame;
   const factory GameEvent.devAddPowerUp({required PowerUpType powerUpType}) =

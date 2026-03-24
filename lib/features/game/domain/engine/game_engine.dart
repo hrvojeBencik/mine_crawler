@@ -768,9 +768,14 @@ class GameEngine {
 
     if (cell.state == CellState.flagged) {
       final unflagged = cell.copyWith(state: CellState.unrevealed);
+      int correctFlags = player.correctFlags;
+      if (cell.hasMine) correctFlags--;
       return (
         updateCell(updatedBoard, unflagged),
-        player.copyWith(flagsPlaced: player.flagsPlaced - 1),
+        player.copyWith(
+          flagsPlaced: player.flagsPlaced - 1,
+          correctFlags: correctFlags,
+        ),
       );
     }
 

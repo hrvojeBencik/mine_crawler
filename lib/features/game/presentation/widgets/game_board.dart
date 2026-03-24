@@ -552,9 +552,19 @@ class _BoardPainter extends CustomPainter {
   });
 
   /// Returns the unrevealed cell color, applying skin tint over the biome base.
+  /// Ensures minimum luminance difference from the revealed color for visibility.
   Color _cellColor(BiomeConfig biome) {
     if (_isClassic) return biome.cellColor;
-    return Color.lerp(biome.cellColor, skin.unrevealedColor, 0.55)!;
+    final base = Color.lerp(biome.cellColor, skin.unrevealedColor, 0.55)!;
+    final revealed = Color.lerp(biome.cellRevealedColor, skin.revealedColor, 0.55)!;
+    // Guarantee at least 0.08 luminance gap so cells are always distinguishable
+    final baseLum = base.computeLuminance();
+    final revealedLum = revealed.computeLuminance();
+    if ((baseLum - revealedLum).abs() < 0.08) {
+      // Lighten the unrevealed color to create visible contrast
+      return Color.lerp(base, Colors.white, 0.15)!;
+    }
+    return base;
   }
 
   /// Returns the revealed cell color, applying skin tint over the biome base.
@@ -710,10 +720,20 @@ class _BoardPainter extends CustomPainter {
             canvas.drawRRect(rrect, borderPaint);
           }
         } else {
-          // Unloaded chunk - draw fog placeholder with subtle pulse
-          final fogAlpha = 0.15 + 0.05 * sin(shimmerPhase * 2 * pi + col * 0.3);
-          paint.color = _cellColor(biome).withValues(alpha: fogAlpha);
-          canvas.drawRRect(rrect, paint);
+          // Unloaded chunk — draw fog placeholder that fades with distance
+          // from the nearest loaded chunk to avoid harsh rectangular edges.
+          final distFromCenter = _distToNearestLoadedChunk(
+            row, col, chunks, cs,
+          );
+          // Fade out gradually: cells closer to loaded chunks are more visible
+          final distFade = (1.0 - (distFromCenter / 12.0)).clamp(0.0, 1.0);
+          final fogAlpha =
+              (0.12 + 0.05 * sin(shimmerPhase * 2 * pi + col * 0.3 + row * 0.2)) *
+              distFade;
+          if (fogAlpha > 0.01) {
+            paint.color = _cellColor(biome).withValues(alpha: fogAlpha);
+            canvas.drawRRect(rrect, paint);
+          }
         }
       }
     }
@@ -884,7 +904,7 @@ class _BoardPainter extends CustomPainter {
 
     // Shimmer glow overlay for loot
     if (cell.hasShimmer) {
-      _drawShimmerEffect(canvas, rect, rrect);
+      _drawShimmerEffect(canvas, rect, rrect, biome);
     }
 
     // Hot cell pulsing border
@@ -970,16 +990,31 @@ class _BoardPainter extends CustomPainter {
   // Reusable paint for shimmer effects
   static final _shimmerPaint = Paint();
 
-  void _drawShimmerEffect(Canvas canvas, Rect rect, RRect rrect) {
-    final sinVal = sin(shimmerPhase * 2 * pi);
+  /// Shimmer color that adapts to biome — uses cyan on warm-toned biomes
+  /// (Magma Fields, Dustlands) where gold would be barely visible.
+  static const _shimmerGold = Color(0xFFFFD700);
+  static const _shimmerCyan = Color(0xFF00E5FF);
 
-    // Golden glow overlay
-    _shimmerPaint.color = const Color(0xFFFFD700).withValues(alpha: 0.15 + 0.1 * sinVal);
+  Color _shimmerColorForBiome(BiomeConfig biome) {
+    // Magma Fields (zone 4) and Dustlands (zone 2) use warm colors;
+    // gold shimmer has poor contrast there — use cyan instead.
+    if (biome.zone == 4 || biome.zone == 2) return _shimmerCyan;
+    return _shimmerGold;
+  }
+
+  void _drawShimmerEffect(Canvas canvas, Rect rect, RRect rrect,
+      [BiomeConfig? biome]) {
+    final sinVal = sin(shimmerPhase * 2 * pi);
+    final shimmerColor =
+        biome != null ? _shimmerColorForBiome(biome) : _shimmerGold;
+
+    // Glow overlay
+    _shimmerPaint.color = shimmerColor.withValues(alpha: 0.15 + 0.1 * sinVal);
     _shimmerPaint.style = PaintingStyle.fill;
     canvas.drawRRect(rrect, _shimmerPaint);
 
     // Shimmer border glow
-    _shimmerPaint.color = const Color(0xFFFFD700).withValues(alpha: 0.4 + 0.2 * sinVal);
+    _shimmerPaint.color = shimmerColor.withValues(alpha: 0.4 + 0.2 * sinVal);
     _shimmerPaint.style = PaintingStyle.stroke;
     _shimmerPaint.strokeWidth = 1.5;
     canvas.drawRRect(rrect, _shimmerPaint);
@@ -989,7 +1024,7 @@ class _BoardPainter extends CustomPainter {
     final cx = rect.left + cellSize / 2;
     final cy = rect.top + cellSize / 2;
     final sparkleSize = cellSize * 0.12;
-    _shimmerPaint.color = const Color(0xFFFFD700)
+    _shimmerPaint.color = shimmerColor
         .withValues(alpha: 0.5 + 0.3 * sin(shimmerPhase * 2 * pi + 1.0));
 
     final sparklePath = Path()
@@ -1242,6 +1277,32 @@ class _BoardPainter extends CustomPainter {
       8 => const Color(0xFFBCAAA4), // warm grey
       _ => Colors.white,
     };
+  }
+
+  /// Returns the cell-distance from (row, col) to the nearest loaded chunk edge.
+  /// Used to fade fog placeholders smoothly instead of showing hard chunk borders.
+  double _distToNearestLoadedChunk(
+    int row, int col, Map<String, dynamic> chunks, int cs,
+  ) {
+    double best = double.infinity;
+    // Check the 8 surrounding chunk positions + self
+    final cx = row >= 0 ? row ~/ cs : (row - cs + 1) ~/ cs;
+    final cy = col >= 0 ? col ~/ cs : (col - cs + 1) ~/ cs;
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        final key = '${cx + dx},${cy + dy}';
+        if (chunks.containsKey(key)) {
+          // Distance to nearest cell of that chunk
+          final chunkStartR = (cx + dx) * cs;
+          final chunkStartC = (cy + dy) * cs;
+          final nearR = row.clamp(chunkStartR, chunkStartR + cs - 1);
+          final nearC = col.clamp(chunkStartC, chunkStartC + cs - 1);
+          final d = ((row - nearR).abs() + (col - nearC).abs()).toDouble();
+          if (d < best) best = d;
+        }
+      }
+    }
+    return best == double.infinity ? 12.0 : best;
   }
 
   @override

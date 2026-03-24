@@ -26,6 +26,7 @@ import '../widgets/loot_popup.dart';
 import '../widgets/loot_toast.dart';
 import '../widgets/pause_dialog.dart';
 import '../widgets/run_over_sheet.dart';
+import '../widgets/biome_cleared_overlay.dart';
 import '../widgets/zone_transition_overlay.dart';
 
 @RoutePage()
@@ -244,6 +245,7 @@ class _GamePageBodyState extends State<_GamePageBody>
                   buildWhen: (prev, curr) =>
                       prev.showMineHitOverlay != curr.showMineHitOverlay ||
                       prev.showZoneTransition != curr.showZoneTransition ||
+                      prev.showBiomeCleared != curr.showBiomeCleared ||
                       prev.pendingLoot != curr.pendingLoot ||
                       prev.status != curr.status ||
                       prev.lastRunSummary != curr.lastRunSummary,
@@ -254,8 +256,17 @@ class _GamePageBodyState extends State<_GamePageBody>
                         if (state.showMineHitOverlay)
                           const Positioned.fill(child: _MineHitFlash()),
 
+                        // Biome cleared celebration overlay
+                        if (state.showBiomeCleared)
+                          Positioned.fill(
+                            child: BiomeClearedOverlay(
+                              zone: state.clearedBiomeZone,
+                            ),
+                          ),
+
                         // Zone transition overlay
-                        if (state.showZoneTransition)
+                        if (state.showZoneTransition &&
+                            !state.showBiomeCleared)
                           Positioned.fill(
                             child: ZoneTransitionOverlay(
                               zone: state.transitionZone,

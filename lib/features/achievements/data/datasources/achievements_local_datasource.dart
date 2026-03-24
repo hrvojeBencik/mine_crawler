@@ -130,6 +130,120 @@ class AchievementsLocalDataSource {
       iconName: 'military_tech',
       targetValue: 30,
     ),
+
+    // ── NEW ACHIEVEMENTS ──
+
+    // Progression
+    Achievement(
+      id: 'reach_magma_fields',
+      title: 'Playing with Fire',
+      description: 'Reach the Magma Fields (Zone 4)',
+      category: AchievementCategory.progression,
+      iconName: 'local_fire_department',
+      targetValue: 1,
+    ),
+    Achievement(
+      id: 'reach_deep_abyss',
+      title: 'Into the Void',
+      description: 'Reach the Deep Abyss (Zone 6)',
+      category: AchievementCategory.progression,
+      iconName: 'dark_mode',
+      targetValue: 1,
+    ),
+
+    // Skill
+    Achievement(
+      id: 'streak_100',
+      title: 'Legendary Streak',
+      description: 'Reach a 100-cell streak',
+      category: AchievementCategory.skill,
+      iconName: 'bolt',
+      targetValue: 100,
+    ),
+    Achievement(
+      id: 'score_10000',
+      title: 'High Roller',
+      description: 'Score 10,000 points in a single run',
+      category: AchievementCategory.skill,
+      iconName: 'emoji_events',
+      targetValue: 10000,
+    ),
+    Achievement(
+      id: 'score_50000',
+      title: 'Score Legend',
+      description: 'Score 50,000 points in a single run',
+      category: AchievementCategory.skill,
+      iconName: 'workspace_premium',
+      targetValue: 50000,
+    ),
+    Achievement(
+      id: 'no_damage_zone3',
+      title: 'Ghost Walker',
+      description: 'Reach Zone 3 without taking any damage',
+      category: AchievementCategory.skill,
+      iconName: 'security',
+      targetValue: 1,
+    ),
+    Achievement(
+      id: 'flag_master',
+      title: 'Flag Master',
+      description: 'Correctly flag 50 mines in a single run',
+      category: AchievementCategory.skill,
+      iconName: 'flag',
+      targetValue: 50,
+    ),
+
+    // Collection
+    Achievement(
+      id: 'collect_200_loot',
+      title: 'Treasure Hunter',
+      description: 'Collect 200 total loot items across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'backpack',
+      targetValue: 200,
+    ),
+    Achievement(
+      id: 'reveal_5000_cells',
+      title: 'Land Surveyor',
+      description: 'Reveal 5,000 cells across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'explore',
+      targetValue: 5000,
+    ),
+    Achievement(
+      id: 'reveal_25000_cells',
+      title: 'World Explorer',
+      description: 'Reveal 25,000 cells across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'public',
+      targetValue: 25000,
+    ),
+    Achievement(
+      id: 'earn_5000_coins',
+      title: 'Coin Collector',
+      description: 'Earn 5,000 total coins across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'monetization_on',
+      targetValue: 5000,
+    ),
+
+    // Weekly challenge streak
+    Achievement(
+      id: 'weekly_3_week',
+      title: 'Weekly Regular',
+      description: 'Complete the weekly challenge 3 weeks in a row',
+      category: AchievementCategory.streak,
+      iconName: 'event_repeat',
+      targetValue: 3,
+    ),
+    Achievement(
+      id: 'weekly_8_week',
+      title: 'Monthly Dedication',
+      description: 'Complete the weekly challenge 8 weeks in a row',
+      category: AchievementCategory.streak,
+      iconName: 'verified',
+      targetValue: 8,
+    ),
   ];
 
   List<Achievement> getAchievements() {

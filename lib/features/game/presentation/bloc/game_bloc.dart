@@ -53,6 +53,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final NotificationService _notificationService;
   Timer? _mineHitTimer;
   Timer? _zoneTransitionTimer;
+  Timer? _biomeClearedTimer;
 
   GameBloc(
     this._soundService,
@@ -90,6 +91,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     on<QuitRun>(_onQuitRun);
     on<DismissMineHitOverlay>(_onDismissMineHit);
     on<DismissZoneTransition>(_onDismissZoneTransition);
+    on<DismissBiomeCleared>(_onDismissBiomeCleared);
     on<SaveGame>(_onSaveGame);
     on<DevAddPowerUp>(_onDevAddPowerUp);
     on<DevSetHp>(_onDevSetHp);
@@ -99,6 +101,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   Future<void> close() {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
+    _biomeClearedTimer?.cancel();
 
     // Auto-save on bloc dispose if game is still in progress
     if ((state.status == GameStatus.playing ||
@@ -421,12 +424,20 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         hp: newPlayer.hp,
         score: newPlayer.score,
       );
+      // Show biome-cleared celebration for the zone the player just left,
+      // then after a delay show the zone transition for the new zone.
       newState = newState.copyWith(
+        showBiomeCleared: true,
+        clearedBiomeZone: oldZone,
         showZoneTransition: true,
         transitionZone: newZone,
       );
+      _biomeClearedTimer?.cancel();
+      _biomeClearedTimer = Timer(const Duration(milliseconds: 1800), () {
+        if (!isClosed) add(const DismissBiomeCleared());
+      });
       _zoneTransitionTimer?.cancel();
-      _zoneTransitionTimer = Timer(const Duration(seconds: 2), () {
+      _zoneTransitionTimer = Timer(const Duration(milliseconds: 4000), () {
         if (!isClosed) add(const DismissZoneTransition());
       });
     }
@@ -539,6 +550,15 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   ) {
     if (state.showZoneTransition) {
       emit(state.copyWith(showZoneTransition: false));
+    }
+  }
+
+  void _onDismissBiomeCleared(
+    DismissBiomeCleared event,
+    Emitter<GameState> emit,
+  ) {
+    if (state.showBiomeCleared) {
+      emit(state.copyWith(showBiomeCleared: false));
     }
   }
 
@@ -694,17 +714,28 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     switch (powerUp.type) {
       case PowerUpType.medkit:
         _soundService.play(GameSound.medkitHeal);
-        emit(state.copyWith(player: GameEngine.applyMedkit(state.player)));
+        // Cancel any active targeting mode before applying instant boost
+        emit(state.copyWith(
+          player: GameEngine.applyMedkit(state.player),
+          targetingPowerUp: null,
+          targetingSlotIndex: -1,
+        ));
         return;
       case PowerUpType.shield:
         _soundService.play(GameSound.powerUpActivate);
-        emit(state.copyWith(player: GameEngine.activateShield(state.player)));
+        emit(state.copyWith(
+          player: GameEngine.activateShield(state.player),
+          targetingPowerUp: null,
+          targetingSlotIndex: -1,
+        ));
         return;
       case PowerUpType.doubleScore:
         _soundService.play(GameSound.powerUpActivate);
-        emit(
-          state.copyWith(player: GameEngine.activateDoubleScore(state.player)),
-        );
+        emit(state.copyWith(
+          player: GameEngine.activateDoubleScore(state.player),
+          targetingPowerUp: null,
+          targetingSlotIndex: -1,
+        ));
         return;
       case PowerUpType.scanner:
       case PowerUpType.magnet:
@@ -932,14 +963,16 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   // ─── HELPERS ──────────────────────────────────────────────────
 
-  /// Check if a cell is reachable — the cell's zone must be unlocked.
-  /// Zone 1 is always unlocked; the next zone beyond deepestZone is also
-  /// allowed so the player can always push into the next biome.
+  /// Check if a cell is reachable — it must be adjacent to an already-revealed
+  /// cell or within the spawn safe zone (first click). This prevents players
+  /// from clicking cells far away from their explored area.
   bool _isCellReachable(int row, int col) {
     // Finite boards don't use zone-gating
     if (state.isFiniteBoard) return true;
 
     final board = state.board!;
+
+    // Zone gating still applies: can't skip zones
     final distance = GameEngine.cellDistanceToSpawn(
       row,
       col,
@@ -947,7 +980,45 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       board.spawnCol,
     );
     final cellZone = GameEngine.getZoneForDistance(distance);
-    return cellZone <= state.player.deepestZone + 1;
+    if (cellZone > state.player.deepestZone + 1) return false;
+
+    // First reveal: always allow (no revealed cells yet to check against)
+    if (state.player.cellsRevealed == 0) {
+      // Only allow near spawn on first click
+      return distance <= 5;
+    }
+
+    // Cell must be adjacent (within 2 cells) to at least one revealed cell.
+    // Check the 5x5 neighborhood for any revealed/flagged/detonated cell.
+    for (int dr = -2; dr <= 2; dr++) {
+      for (int dc = -2; dc <= 2; dc++) {
+        if (dr == 0 && dc == 0) continue;
+        final nr = row + dr;
+        final nc = col + dc;
+        final chunkX = nr >= 0
+            ? nr ~/ GameEngine.chunkSize
+            : (nr - GameEngine.chunkSize + 1) ~/ GameEngine.chunkSize;
+        final chunkY = nc >= 0
+            ? nc ~/ GameEngine.chunkSize
+            : (nc - GameEngine.chunkSize + 1) ~/ GameEngine.chunkSize;
+        final key = '$chunkX,$chunkY';
+        final chunk = board.chunks[key];
+        if (chunk == null) continue;
+        final localR =
+            ((nr % GameEngine.chunkSize) + GameEngine.chunkSize) %
+            GameEngine.chunkSize;
+        final localC =
+            ((nc % GameEngine.chunkSize) + GameEngine.chunkSize) %
+            GameEngine.chunkSize;
+        final neighbor = chunk.cells[localR][localC];
+        if (neighbor.state == CellState.revealed ||
+            neighbor.state == CellState.flagged ||
+            neighbor.state == CellState.detonated) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// Check if all safe cells on a finite classic board have been revealed.
@@ -1161,35 +1232,57 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (summary.deepestZone >= 3) {
       _achievementsSource.updateProgress('reach_crystal_caves', 1);
     }
+    if (summary.deepestZone >= 4) {
+      _achievementsSource.updateProgress('reach_magma_fields', 1);
+    }
     if (summary.deepestZone >= 5) {
       _achievementsSource.updateProgress('reach_the_abyss', 1);
     }
+    if (summary.deepestZone >= 6) {
+      _achievementsSource.updateProgress('reach_deep_abyss', 1);
+    }
 
     // Skill
-    _achievementsSource.updateProgress(
-      'streak_10',
-      summary.longestStreak.toDouble(),
-    );
-    _achievementsSource.updateProgress(
-      'streak_25',
-      summary.longestStreak.toDouble(),
-    );
-    _achievementsSource.updateProgress(
-      'streak_50',
-      summary.longestStreak.toDouble(),
-    );
+    final streakD = summary.longestStreak.toDouble();
+    _achievementsSource.updateProgress('streak_10', streakD);
+    _achievementsSource.updateProgress('streak_25', streakD);
+    _achievementsSource.updateProgress('streak_50', streakD);
+    _achievementsSource.updateProgress('streak_100', streakD);
+
     if (summary.deepestZone >= 2 && summary.minesHit == 0) {
       _achievementsSource.updateProgress('no_damage_zone2', 1);
     }
+    if (summary.deepestZone >= 3 && summary.minesHit == 0) {
+      _achievementsSource.updateProgress('no_damage_zone3', 1);
+    }
 
-    // Collection (cumulative)
     _achievementsSource.updateProgress(
-      'collect_50_loot',
-      stats.totalLootCollected.toDouble(),
+      'score_10000',
+      summary.finalScore.toDouble(),
     );
     _achievementsSource.updateProgress(
-      'reveal_1000_cells',
-      stats.totalCellsRevealed.toDouble(),
+      'score_50000',
+      summary.finalScore.toDouble(),
+    );
+
+    // Flag master (per-run correct flags)
+    if (state.player.correctFlags >= 50) {
+      _achievementsSource.updateProgress('flag_master', 50);
+    }
+
+    // Collection (cumulative)
+    final totalLoot = stats.totalLootCollected.toDouble();
+    _achievementsSource.updateProgress('collect_50_loot', totalLoot);
+    _achievementsSource.updateProgress('collect_200_loot', totalLoot);
+
+    final totalCells = stats.totalCellsRevealed.toDouble();
+    _achievementsSource.updateProgress('reveal_1000_cells', totalCells);
+    _achievementsSource.updateProgress('reveal_5000_cells', totalCells);
+    _achievementsSource.updateProgress('reveal_25000_cells', totalCells);
+
+    _achievementsSource.updateProgress(
+      'earn_5000_coins',
+      stats.totalCoinsEarned.toDouble(),
     );
 
     // Daily streak

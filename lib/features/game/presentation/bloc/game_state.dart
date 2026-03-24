@@ -29,6 +29,9 @@ abstract class GameState with _$GameState {
     @Default(false) bool showMineHitOverlay,
     @Default(false) bool showZoneTransition,
     @Default(0) int transitionZone,
+    // Biome-cleared celebration (shows when leaving a zone)
+    @Default(false) bool showBiomeCleared,
+    @Default(0) int clearedBiomeZone,
     // Power-up targeting mode
     PowerUpType? targetingPowerUp,
     @Default(-1) int targetingSlotIndex,
