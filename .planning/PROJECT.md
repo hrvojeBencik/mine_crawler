@@ -27,13 +27,13 @@ The exploration loop — revealing cells, expanding into new biomes, and progres
 - ✓ Anonymous Firebase auth — existing
 - ✓ Hardcore mode — existing
 - ✓ Feedback form — existing
+- ✓ Skin color palette contrast enforcement (WCAG AA 3:1) — Phase 1
+- ✓ Magnet boost visibility in red zone (cyan pulsing glow) — Phase 1
+- ✓ Boost combo error handling (PowerUpPhase state machine) — Phase 1
+- ✓ Daily challenge flag exploit fix + full challenge audit — Phase 1
 
 ### Active
 
-- [ ] Fix skin color palette contrast — some skins have barely distinguishable cells
-- [ ] Fix magnet boost visibility in red zone — magneted cells hard to see
-- [ ] Fix error screen on boost combo (scan → heal without completing scan, and all invalid combos)
-- [ ] Fix daily challenge flag exploit — place/remove/place on same spot counts multiple times; audit all challenge types for similar exploits
 - [ ] Improve chunk generation — smoother, more organic edges instead of squared/glitchy shapes
 - [ ] Enforce cell opening distance — max 5 cells from nearest opened cell, must expand outward from grasslands
 - [ ] Significant achievement expansion — creative new achievements beyond current set
@@ -87,4 +87,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-24 after initialization*
+*Last updated: 2026-03-24 after Phase 1 completion*
