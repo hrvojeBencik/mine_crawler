@@ -47,4 +47,5 @@ abstract class GameEvent with _$GameEvent {
   const factory GameEvent.devAddPowerUp({required PowerUpType powerUpType}) =
       DevAddPowerUp;
   const factory GameEvent.devSetHp({required int hp}) = DevSetHp;
+  const factory GameEvent.clearPendingToast() = ClearPendingToast;
 }

@@ -11,6 +11,8 @@ part 'game_state.freezed.dart';
 
 enum GameStatus { idle, playing, paused, runOver }
 
+enum PowerUpPhase { idle, targeting, executing }
+
 @freezed
 abstract class GameState with _$GameState {
   const GameState._();
@@ -32,6 +34,8 @@ abstract class GameState with _$GameState {
     // Power-up targeting mode
     PowerUpType? targetingPowerUp,
     @Default(-1) int targetingSlotIndex,
+    @Default(PowerUpPhase.idle) PowerUpPhase powerUpPhase,
+    String? pendingToast,
     // Continue (rewarded ad)
     @Default(false) bool canContinue,
     @Default(0) int continueCount,
