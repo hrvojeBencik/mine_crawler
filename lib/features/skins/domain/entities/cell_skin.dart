@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/contrast_utils.dart';
+
 enum CellSkinId {
   classic,
   neon,
@@ -241,6 +243,30 @@ class CellSkin {
   static CellSkin fromId(CellSkinId id) {
     return all.firstWhere((skin) => skin.id == id, orElse: () => defaultSkin);
   }
+
+  /// Returns a copy with revealedColor adjusted to meet WCAG AA 3:1 contrast
+  /// against unrevealedColor. Returns unchanged skin if already compliant.
+  static CellSkin withEnforcedContrast(CellSkin skin) {
+    final adjusted = enforceMinContrast(skin.revealedColor, skin.unrevealedColor);
+    if (adjusted == skin.revealedColor) return skin;
+    return CellSkin(
+      id: skin.id,
+      name: skin.name,
+      description: skin.description,
+      price: skin.price,
+      tier: skin.tier,
+      unrevealedColor: skin.unrevealedColor,
+      revealedColor: adjusted,
+      flagColor: skin.flagColor,
+      numberStyleVariant: skin.numberStyleVariant,
+      borderGlow: skin.borderGlow,
+      hasParticles: skin.hasParticles,
+    );
+  }
+
+  /// All skins with contrast enforcement applied.
+  static List<CellSkin> get allWithContrast =>
+      all.map(withEnforcedContrast).toList();
 
   String get tierLabel => switch (tier) {
     SkinTier.free => 'FREE',
