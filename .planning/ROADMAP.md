@@ -1,0 +1,63 @@
+# Roadmap: MineCrawler v1.1.0
+
+## Overview
+
+Three phases deliver the v1.1.0 polish-and-bug-fix milestone. Phase 1 establishes a correct, exploit-free game state by fixing all four active bugs. Phase 2 isolates the high-risk chunk generation change behind a save-compatibility guard. Phase 3 layers all additive feature work — achievement expansion, exploration enforcement, and biome celebration UI — on top of the corrected foundation.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Bug Fixes & Visual Correctness** - Fix all four active bugs and visual contrast failures; establish a clean, exploit-free game state
+- [ ] **Phase 2: Organic Chunk Generation** - Smooth biome edges with cellular automata; safeguard in-progress saves with generatorVersion guard
+- [ ] **Phase 3: Achievement Expansion & Exploration Polish** - Double the achievement set, add biome-cleared celebration dialogs, enforce 5-cell exploration distance, and add category tabs to the achievements page
+
+## Phase Details
+
+### Phase 1: Bug Fixes & Visual Correctness
+**Goal**: Players experience a correct, exploit-free game with no error screens, no visual ambiguity, and no exploitable challenge mechanics
+**Depends on**: Nothing (first phase)
+**Requirements**: VIS-01, VIS-02, BUG-01, BUG-02
+**Success Criteria** (what must be TRUE):
+  1. All skin color palettes produce a minimum 3:1 contrast ratio between cell states, verified for every palette at startup
+  2. Magneted cells in the red zone (Magma Fields) are clearly distinguishable from non-magneted cells
+  3. Activating any boost while another boost is active shows a friendly error message; no crash or error screen occurs for any of the N² invalid transition pairs
+  4. Placing and removing a flag on the same cell multiple times counts only once toward daily/weekly challenge progress; all five challenge types are exploit-free
+**Plans**: TBD
+
+### Phase 2: Organic Chunk Generation
+**Goal**: Biome boundaries look natural and organic instead of rectangular, without corrupting any in-progress saves
+**Depends on**: Phase 1
+**Requirements**: VIS-03
+**Success Criteria** (what must be TRUE):
+  1. Biome boundary edges appear curved and irregular rather than squared or grid-aligned
+  2. Players with in-progress runs who update the app are not silently corrupted; a version mismatch shows a graceful end-run dialog
+  3. Daily challenge seeds remain deterministic: the same seed produces the same mine placement as before (smoothing is a post-pass only)
+**Plans**: TBD
+
+### Phase 3: Achievement Expansion & Exploration Polish
+**Goal**: Players have a much richer achievement set to pursue, celebrate biome clears with flavor text, and feel the natural frontier constraint of expanding outward from grasslands
+**Depends on**: Phase 2
+**Requirements**: ACH-01, ACH-02, ACH-03, BUG-03
+**Success Criteria** (what must be TRUE):
+  1. The achievements page shows approximately 57 achievements (up from ~27) including hidden/secret achievements, browsable by category tabs
+  2. Clearing a biome triggers a congratulatory popup with biome-specific flavor text; no popup appears for Zone 0 (Grasslands)
+  3. Tapping a cell more than 5 cells from the nearest revealed cell is rejected with visible feedback (shake or tooltip); cascade reveals are unaffected
+  4. No existing player's achievement progress is lost after the update; newly added achievements appear as locked for all existing players
+**Plans**: TBD
+**UI hint**: yes
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Bug Fixes & Visual Correctness | 0/? | Not started | - |
+| 2. Organic Chunk Generation | 0/? | Not started | - |
+| 3. Achievement Expansion & Exploration Polish | 0/? | Not started | - |
