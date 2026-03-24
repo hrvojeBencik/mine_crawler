@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/cell.dart';
@@ -23,20 +24,42 @@ class CellWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget result = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: _cellColor,
+        borderRadius: BorderRadius.circular(3),
+        border: _cellBorder,
+        boxShadow: _cellShadow,
+      ),
+      child: Center(child: _cellContent),
+    );
+
+    // Pulsing glow for magneted (shimmer) cells — per D-07
+    if (cell.hasShimmer && cell.state == CellState.unrevealed) {
+      result = result
+          .animate(onPlay: (controller) => controller.repeat(reverse: true))
+          .boxShadow(
+            begin: const BoxShadow(
+              color: Color(0x0000E5FF),
+              blurRadius: 0,
+              spreadRadius: 0,
+            ),
+            end: const BoxShadow(
+              color: Color(0xCC00E5FF),
+              blurRadius: 14,
+              spreadRadius: 4,
+            ),
+            duration: const Duration(milliseconds: 650),
+            curve: Curves.easeInOut,
+          );
+    }
+
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: _cellColor,
-          borderRadius: BorderRadius.circular(3),
-          border: _cellBorder,
-          boxShadow: _cellShadow,
-        ),
-        child: Center(child: _cellContent),
-      ),
+      child: result,
     );
   }
 
@@ -69,8 +92,8 @@ class CellWidget extends StatelessWidget {
     }
     if (cell.hasShimmer && cell.state == CellState.unrevealed) {
       return Border.all(
-        color: const Color(0xFFFFD700).withValues(alpha: 0.6),
-        width: 1,
+        color: const Color(0xFF00E5FF).withValues(alpha: 0.6),
+        width: 1.5,
       );
     }
     return null;
@@ -80,9 +103,9 @@ class CellWidget extends StatelessWidget {
     if (cell.hasShimmer && cell.state == CellState.unrevealed) {
       return [
         BoxShadow(
-          color: const Color(0xFFFFD700).withValues(alpha: 0.3),
-          blurRadius: 6,
-          spreadRadius: 1,
+          color: const Color(0xFF00E5FF).withValues(alpha: 0.4),
+          blurRadius: 8,
+          spreadRadius: 2,
         ),
       ];
     }
@@ -105,7 +128,7 @@ class CellWidget extends StatelessWidget {
           return Icon(
             Icons.auto_awesome,
             size: size * 0.4,
-            color: const Color(0xFFFFD700).withValues(alpha: 0.7),
+            color: const Color(0xFF00E5FF).withValues(alpha: 0.8),
           );
         }
         return null;
