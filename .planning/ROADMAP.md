@@ -12,7 +12,7 @@ Three phases deliver the v1.1.0 polish-and-bug-fix milestone. Phase 1 establishe
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Bug Fixes & Visual Correctness** - Fix all four active bugs and visual contrast failures; establish a clean, exploit-free game state
+- [x] **Phase 1: Bug Fixes & Visual Correctness** - Fix all four active bugs and visual contrast failures; establish a clean, exploit-free game state (completed 2026-03-24)
 - [ ] **Phase 2: Organic Chunk Generation** - Smooth biome edges with cellular automata; safeguard in-progress saves with generatorVersion guard
 - [ ] **Phase 3: Achievement Expansion & Exploration Polish** - Double the achievement set, add biome-cleared celebration dialogs, enforce 5-cell exploration distance, and add category tabs to the achievements page
 
@@ -29,9 +29,9 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. Placing and removing a flag on the same cell multiple times counts only once toward daily/weekly challenge progress; all five challenge types are exploit-free
 **Plans**: 3 plans
 Plans:
-- [ ] 01-01-PLAN.md — Skin contrast enforcement + magnet glow animation (VIS-01, VIS-02)
-- [ ] 01-02-PLAN.md — PowerUpPhase state machine + boost error toast (BUG-01)
-- [ ] 01-03-PLAN.md — Flag exploit fix + challenge audit (BUG-02)
+- [x] 01-01-PLAN.md — Skin contrast enforcement + magnet glow animation (VIS-01, VIS-02)
+- [x] 01-02-PLAN.md — PowerUpPhase state machine + boost error toast (BUG-01)
+- [x] 01-03-PLAN.md — Flag exploit fix + challenge audit (BUG-02)
 
 ### Phase 2: Organic Chunk Generation
 **Goal**: Biome boundaries look natural and organic instead of rectangular, without corrupting any in-progress saves
@@ -62,6 +62,6 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Bug Fixes & Visual Correctness | 0/3 | Planning complete | - |
+| 1. Bug Fixes & Visual Correctness | 3/3 | Complete   | 2026-03-24 |
 | 2. Organic Chunk Generation | 0/? | Not started | - |
 | 3. Achievement Expansion & Exploration Polish | 0/? | Not started | - |

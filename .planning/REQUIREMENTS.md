@@ -7,13 +7,13 @@
 
 ### Visual Polish
 
-- [ ] **VIS-01**: All skin color palettes enforce WCAG AA 3:1 minimum contrast ratio between cell states
-- [ ] **VIS-02**: Magneted cells in red zone have sufficient contrast to be clearly visible
+- [x] **VIS-01**: All skin color palettes enforce WCAG AA 3:1 minimum contrast ratio between cell states
+- [x] **VIS-02**: Magneted cells in red zone have sufficient contrast to be clearly visible
 - [ ] **VIS-03**: Chunk generation uses cellular automata smoothing for organic, natural-looking edges instead of squared shapes
 
 ### Bug Fixes
 
-- [ ] **BUG-01**: Invalid boost combinations (scan→heal, etc.) show user-friendly error message instead of error screen; introduce power-up state machine
+- [x] **BUG-01**: Invalid boost combinations (scan→heal, etc.) show user-friendly error message instead of error screen; introduce power-up state machine
 - [ ] **BUG-02**: Daily/weekly challenge progress only counts unique actions (flag on same spot doesn't count twice); all challenge types audited for similar exploits
 - [ ] **BUG-03**: Cell opening restricted to max 5 cells from nearest revealed cell; player must expand outward from grasslands
 
@@ -56,9 +56,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| VIS-01 | Phase 1 | Pending |
-| VIS-02 | Phase 1 | Pending |
-| BUG-01 | Phase 1 | Pending |
+| VIS-01 | Phase 1 | Complete |
+| VIS-02 | Phase 1 | Complete |
+| BUG-01 | Phase 1 | Complete |
 | BUG-02 | Phase 1 | Pending |
 | VIS-03 | Phase 2 | Pending |
 | ACH-01 | Phase 3 | Pending |
