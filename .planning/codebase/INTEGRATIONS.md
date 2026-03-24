@@ -1,0 +1,204 @@
+# External Integrations
+
+**Analysis Date:** 2026-03-24
+
+## APIs & External Services
+
+**Firebase (Google Cloud):**
+- Firebase Analytics - Event tracking and user behavior analysis
+  - SDK/Client: firebase_analytics
+  - Initialization: `lib/main.dart` (lines 91-93)
+  - Service: `lib/core/services/analytics_service.dart`
+  - Disabled in debug mode (`setAnalyticsCollectionEnabled(!kDebugMode)`)
+
+- Firebase Crashlytics - Error and crash reporting
+  - SDK/Client: firebase_crashlytics
+  - Initialization: `lib/main.dart` (lines 96-98, 117)
+  - Service: `lib/core/services/analytics_service.dart`
+  - Routes uncaught errors to Crashlytics via error handler
+
+- Firebase Remote Config - Feature flags and configuration management
+  - SDK/Client: firebase_core, configured in `lib/firebase_options.dart`
+  - Service: `lib/core/services/remote_config_service.dart`
+  - Purpose: Runtime feature toggles without app update
+
+**Google AdMob:**
+- Banner Ads - In-app advertising display
+  - SDK/Client: google_mobile_ads ^7.0.0
+  - Service: `lib/core/services/ad_service.dart` (method `createBannerAd()` lines 66-77)
+  - Ad Unit IDs: `lib/core/constants/app_constants.dart` (lines 25-27)
+  - Platform-specific: iOS and Android
+
+- Interstitial Ads - Full-screen ads between game runs
+  - Service: `lib/core/services/ad_service.dart` (method `showInterstitial()` lines 60-64)
+  - Trigger: After every 3 game runs (non-premium users) (`_adIntervalRuns = 3`)
+  - Disabled for: iOS simulator, premium users
+  - Ad Unit IDs: `lib/core/constants/app_constants.dart` (lines 29-35)
+
+- Rewarded Ads - Ads for in-game rewards
+  - Service: `lib/core/services/ad_service.dart` (method `loadRewardedAd()` lines 80-112)
+  - Purpose: Allow players to watch ad for game continuation/benefits
+  - Callback handling: `onRewarded`, `onFailed` callbacks
+  - Ad Unit IDs: `lib/core/constants/app_constants.dart` (lines 37-43)
+
+- Debug Mode: Uses Google test ad unit IDs (lines 21-43 in app_constants.dart)
+- Production Mode: Uses app-specific ad unit IDs from AdMob console
+
+**RevenueCat (In-App Purchases & Subscriptions):**
+- SDK/Client: purchases_flutter ^9.13.1
+- API Keys: `lib/core/constants/app_constants.dart` (lines 16-18)
+  - iOS key: `revenueCatApiKeyIos` (requires actual key)
+  - Android key: `revenueCatApiKeyAndroid` (requires actual key)
+  - Entitlement ID: `Mine Crawler Pro` (for subscription feature access)
+- Purpose: Manage subscriptions, premium features, and cross-platform purchase verification
+- Current Status: Configured but awaiting RevenueCat key setup
+
+## Data Storage
+
+**Databases:**
+- None - This is an offline-first mobile game using local storage only
+
+**Local Storage:**
+- Hive (NoSQL local database)
+  - Client: hive_flutter ^1.1.0
+  - Initialization: `lib/main.dart` lines 27-40 (`_initHive()` function)
+  - Boxes:
+    - `game_state` - Game progress, level data, in-game state (key: `AppConstants.hiveGameStateBox`)
+    - `settings` - User preferences, notifications settings (key: `AppConstants.hiveSettingsBox`)
+    - `user` - User profile, account data (key: `AppConstants.hiveUserBox`)
+  - Location: Platform-dependent via path_provider
+  - iOS Simulator Workaround: Custom temp directory to avoid FFI issues (lines 22-36)
+
+**File Storage:**
+- Local filesystem only - Assets stored in `assets/` directory
+- Image sharing: `lib/core/services/share_image_service.dart`
+
+**Caching:**
+- Hive acts as cache for all persistent app state
+- No explicit cache invalidation layer; data is written directly to Hive boxes
+
+## Authentication & Identity
+
+**Auth Provider:**
+- None configured - This is a guest/offline game (no user login)
+- No Firebase Auth, OAuth, or custom auth system
+- Game data is stored locally on device via Hive
+
+**Analytics User Identification:**
+- Firebase Analytics tracks anonymous users via device ID
+- No user login required for core functionality
+
+## Monitoring & Observability
+
+**Error Tracking:**
+- Firebase Crashlytics
+  - Captures: Dart exceptions, Flutter framework errors
+  - Configuration: `lib/core/services/analytics_service.dart`
+  - Error handler: `lib/main.dart` lines 96-98, 113-118
+  - Disabled in debug mode
+
+**Logs:**
+- Print statements via debugPrint (conditional in release builds)
+- Firebase Crashlytics logs errors and crashes
+- Analytics Service logs initialization failures gracefully
+
+**Analytics Events:**
+- Firebase Analytics events defined in: `lib/core/services/analytics_events.dart`
+- Tracked via: `lib/core/services/analytics_service.dart`
+- Disable tracking in debug mode
+
+## CI/CD & Deployment
+
+**Hosting:**
+- Google Play Store (Android)
+- Apple App Store (iOS)
+
+**Build & Release:**
+- No CI/CD pipeline configured (local builds only)
+- Android signing: Configured in `android/app/build.gradle.kts` with `key.properties` file
+- iOS signing: Configured through Xcode (standard provisioning profiles)
+
+**Firebase Configuration:**
+- firebase.json - Project ID and platform-specific app IDs (generated by `flutterfire configure`)
+- iOS: GoogleService-Info.plist in `ios/Runner/`
+- Android: google-services.json in `android/app/`
+
+## Environment Configuration
+
+**Required env vars:**
+- None - Configuration is code-based and build-time controlled
+
+**Configuration Files:**
+- `lib/core/constants/app_constants.dart` - Centralized config for:
+  - RevenueCat API keys (platform-specific)
+  - AdMob IDs (platform-specific, debug/production variants)
+  - Hive box names
+- `lib/firebase_options.dart` - Firebase configuration (API keys, project IDs, bucket)
+- `firebase.json` - Firebase CLI project mapping
+
+**Secrets location:**
+- RevenueCat keys: `lib/core/constants/app_constants.dart` (requires setup)
+- Firebase API keys: `lib/firebase_options.dart` (auto-generated by `flutterfire configure`)
+- AdMob IDs: `lib/core/constants/app_constants.dart`
+- Android signing keys: `android/key.properties` (not in git)
+- iOS provisioning profiles: Xcode configuration (not in git)
+
+## Push Notifications
+
+**Incoming:**
+- Local Notifications (device-only, no server push)
+- Service: `lib/core/services/notification_service.dart`
+- Purpose: Daily challenge reminders
+- Mechanism: flutter_local_notifications with timezone scheduling
+- Configuration: Stored in Hive settings box
+  - `notification_enabled` (bool)
+  - `notification_hour` (int, 0-23)
+  - `notification_minute` (int, 0-59)
+  - `notification_prompt_shown` (bool)
+- Channel (Android): `daily_reminder` with title "Daily Challenge Reminder"
+- Timezone support via: timezone package (tzdata synchronization on init)
+
+**Outgoing:**
+- None - This is an offline game with no server backend
+
+## Platform-Specific Integrations
+
+**Android:**
+- Google Mobile Ads (AdMob)
+- Firebase services (Analytics, Crashlytics, Remote Config)
+- In-App Review (in_app_review package)
+- Local Notifications (flutter_local_notifications)
+- RevenueCat for subscriptions
+
+**iOS:**
+- Google Mobile Ads (AdMob)
+- Firebase services (Analytics, Crashlytics, Remote Config)
+- In-App Review (in_app_review package)
+- Local Notifications (flutter_local_notifications)
+- RevenueCat for subscriptions
+- Xcode configuration for signing and provisioning
+
+## Integration Status & Gotchas
+
+**Firebase (Optional):**
+- Fails gracefully if not configured (`lib/main.dart` lines 67-74)
+- App functions in offline mode without Firebase
+- Analytics disabled in debug mode
+
+**AdMob:**
+- Temporarily disabled for initial release pending premium feature completion (`lib/main.dart` line 79 comment)
+- Test ad IDs in debug mode (Google's official test suite)
+- iOS simulator: Skipped to avoid initialization issues
+
+**RevenueCat:**
+- Requires API key configuration before activation
+- Entitlement ID: "Mine Crawler Pro" must match subscriptions in RevenueCat dashboard
+
+**Local Notifications:**
+- Requires user permission grant on iOS (handled by flutter_local_notifications)
+- Android: Channel created automatically
+- Timezone database synced on initialization
+
+---
+
+*Integration audit: 2026-03-24*
