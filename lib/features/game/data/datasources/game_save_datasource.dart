@@ -9,6 +9,13 @@ import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../../domain/engine/game_engine.dart';
 
+// Challenge exploit audit (D-05):
+// - revealCells (cellsRevealed): cells cannot be un-revealed, no exploit path
+// - reachScore (score): increases on reveal, decremented only by mine hit (streak reset), no repeated-action exploit
+// - achieveStreak (longestStreak): high-watermark field, only increases, no exploit path
+// - reachZone (deepestZone): high-watermark field, only increases, no exploit path
+// - correctFlags: FIXED — flaggedMinePositions deduplication prevents flag/unflag exploit
+// Audit date: 2026-03-24, per requirement D-05
 @lazySingleton
 class GameSaveDataSource {
   Box get _box => Hive.box(AppConstants.hiveSettingsBox);
@@ -80,6 +87,7 @@ class GameSaveDataSource {
         'lootCollected': player.lootCollected,
         'doubleScoreRemaining': player.doubleScoreRemaining,
         'shieldActive': player.shieldActive,
+        'flaggedMinePositions': player.flaggedMinePositions,
         'powerUps': player.powerUps
             .map((p) => {'type': p.type.index, 'uses': p.uses})
             .toList(),
@@ -123,6 +131,8 @@ class GameSaveDataSource {
         lootCollected: playerData['lootCollected'] as int,
         doubleScoreRemaining: playerData['doubleScoreRemaining'] as int,
         shieldActive: playerData['shieldActive'] as bool,
+        flaggedMinePositions:
+            (playerData['flaggedMinePositions'] as List?)?.cast<String>() ?? [],
         powerUps: powerUps,
       );
 
