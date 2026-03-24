@@ -41,7 +41,7 @@ class _SkinsPageState extends State<SkinsPage> {
     await _datasource.setActiveSkin(id);
     HapticFeedback.lightImpact();
     setState(() => _activeSkin = id);
-    final skin = CellSkin.all.firstWhere((s) => s.id == id);
+    final skin = CellSkin.allWithContrast.firstWhere((s) => s.id == id);
     _analytics.logSkinEquipped(skinId: id.name, skinName: skin.name);
   }
 
@@ -153,7 +153,7 @@ class _SkinsPageState extends State<SkinsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final skins = CellSkin.all;
+    final skins = CellSkin.allWithContrast;
 
     return Scaffold(
       appBar: AppBar(

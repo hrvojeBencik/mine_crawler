@@ -241,7 +241,8 @@ class CellSkin {
   ];
 
   static CellSkin fromId(CellSkinId id) {
-    return all.firstWhere((skin) => skin.id == id, orElse: () => defaultSkin);
+    final skin = all.firstWhere((skin) => skin.id == id, orElse: () => defaultSkin);
+    return withEnforcedContrast(skin);
   }
 
   /// Returns a copy with revealedColor adjusted to meet WCAG AA 3:1 contrast
