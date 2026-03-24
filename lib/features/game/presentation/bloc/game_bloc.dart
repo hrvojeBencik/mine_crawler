@@ -95,6 +95,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     on<SaveGame>(_onSaveGame);
     on<DevAddPowerUp>(_onDevAddPowerUp);
     on<DevSetHp>(_onDevSetHp);
+    on<ClearPendingToast>(
+      (event, emit) => emit(state.copyWith(pendingToast: null)),
+    );
   }
 
   @override
@@ -705,6 +708,18 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final powerUps = state.player.powerUps;
     if (event.slotIndex >= powerUps.length) return;
 
+    // Clear any pending toast from previous interaction
+    if (state.pendingToast != null) {
+      emit(state.copyWith(pendingToast: null));
+    }
+
+    // Guard: reject activation if already in targeting or executing phase (per D-04)
+    if (state.powerUpPhase == PowerUpPhase.targeting ||
+        state.powerUpPhase == PowerUpPhase.executing) {
+      emit(state.copyWith(pendingToast: 'Complete the active boost first'));
+      return;
+    }
+
     final powerUp = powerUps[event.slotIndex];
     _analyticsService.logPowerUpActivated(
       type: powerUp.type.name,
@@ -744,6 +759,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           state.copyWith(
             targetingPowerUp: powerUp.type,
             targetingSlotIndex: event.slotIndex,
+            powerUpPhase: PowerUpPhase.targeting,
           ),
         );
         return;
@@ -773,6 +789,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
             player: newPlayer,
             targetingPowerUp: null,
             targetingSlotIndex: -1,
+            powerUpPhase: PowerUpPhase.idle,
           ),
         );
       case PowerUpType.magnet:
@@ -790,10 +807,15 @@ class GameBloc extends Bloc<GameEvent, GameState> {
             player: newPlayer,
             targetingPowerUp: null,
             targetingSlotIndex: -1,
+            powerUpPhase: PowerUpPhase.idle,
           ),
         );
       default:
-        emit(state.copyWith(targetingPowerUp: null, targetingSlotIndex: -1));
+        emit(state.copyWith(
+          targetingPowerUp: null,
+          targetingSlotIndex: -1,
+          powerUpPhase: PowerUpPhase.idle,
+        ));
     }
   }
 

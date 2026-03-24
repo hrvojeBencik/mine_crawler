@@ -28,6 +28,7 @@ import '../widgets/pause_dialog.dart';
 import '../widgets/run_over_sheet.dart';
 import '../widgets/biome_cleared_overlay.dart';
 import '../widgets/zone_transition_overlay.dart';
+import '../../../../core/widgets/app_toast.dart';
 
 @RoutePage()
 class GamePage extends StatelessWidget {
@@ -129,29 +130,42 @@ class _GamePageBodyState extends State<_GamePageBody>
           }
         }
       },
-      child: BlocListener<GameBloc, GameState>(
-        listenWhen: (prev, curr) => prev.pendingLoot != curr.pendingLoot,
-        listener: (context, state) {
-          if (state.pendingLoot == null) return;
-          final onboarding = getIt<OnboardingLocalDataSource>();
-          final lootName = state.pendingLoot!.name;
-          if (onboarding.hasSeenLoot(lootName)) {
-            // Already seen: auto-collect and show quick toast
-            context.read<GameBloc>().add(const CollectLoot());
-            final id = _toastIdCounter++;
-            final entry = _ToastEntry(
-              id: id,
-              loot: state.pendingLoot!,
-              coinAmount: state.pendingLoot == LootType.coins
-                  ? BiomeConfig.coinValueForZone(state.player.deepestZone)
-                  : 0,
-            );
-            setState(() => _activeToasts.add(entry));
-          } else {
-            // First time: mark as seen (full popup will show via BlocBuilder)
-            onboarding.markLootSeen(lootName);
-          }
-        },
+      child: MultiBlocListener(
+        listeners: [
+          BlocListener<GameBloc, GameState>(
+            listenWhen: (prev, curr) => prev.pendingLoot != curr.pendingLoot,
+            listener: (context, state) {
+              if (state.pendingLoot == null) return;
+              final onboarding = getIt<OnboardingLocalDataSource>();
+              final lootName = state.pendingLoot!.name;
+              if (onboarding.hasSeenLoot(lootName)) {
+                // Already seen: auto-collect and show quick toast
+                context.read<GameBloc>().add(const CollectLoot());
+                final id = _toastIdCounter++;
+                final entry = _ToastEntry(
+                  id: id,
+                  loot: state.pendingLoot!,
+                  coinAmount: state.pendingLoot == LootType.coins
+                      ? BiomeConfig.coinValueForZone(state.player.deepestZone)
+                      : 0,
+                );
+                setState(() => _activeToasts.add(entry));
+              } else {
+                // First time: mark as seen (full popup will show via BlocBuilder)
+                onboarding.markLootSeen(lootName);
+              }
+            },
+          ),
+          BlocListener<GameBloc, GameState>(
+            listenWhen: (prev, curr) =>
+                curr.pendingToast != null &&
+                prev.pendingToast != curr.pendingToast,
+            listener: (context, state) {
+              AppToast.info(context, state.pendingToast!);
+              context.read<GameBloc>().add(const ClearPendingToast());
+            },
+          ),
+        ],
         child: Scaffold(
           backgroundColor: AppColors.background,
           body: Stack(
