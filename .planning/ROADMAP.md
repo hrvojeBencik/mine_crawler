@@ -27,7 +27,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. Magneted cells in the red zone (Magma Fields) are clearly distinguishable from non-magneted cells
   3. Activating any boost while another boost is active shows a friendly error message; no crash or error screen occurs for any of the N² invalid transition pairs
   4. Placing and removing a flag on the same cell multiple times counts only once toward daily/weekly challenge progress; all five challenge types are exploit-free
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 01-01-PLAN.md — Skin contrast enforcement + magnet glow animation (VIS-01, VIS-02)
+- [ ] 01-02-PLAN.md — PowerUpPhase state machine + boost error toast (BUG-01)
+- [ ] 01-03-PLAN.md — Flag exploit fix + challenge audit (BUG-02)
 
 ### Phase 2: Organic Chunk Generation
 **Goal**: Biome boundaries look natural and organic instead of rectangular, without corrupting any in-progress saves
@@ -58,6 +62,6 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Bug Fixes & Visual Correctness | 0/? | Not started | - |
+| 1. Bug Fixes & Visual Correctness | 0/3 | Planning complete | - |
 | 2. Organic Chunk Generation | 0/? | Not started | - |
 | 3. Achievement Expansion & Exploration Polish | 0/? | Not started | - |
