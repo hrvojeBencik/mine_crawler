@@ -16,6 +16,7 @@ abstract class PlayerState with _$PlayerState {
     @Default(0) int minesHit,
     @Default(0) int flagsPlaced,
     @Default(0) int correctFlags,
+    @Default([]) List<String> flaggedMinePositions,
     @Default(0) int lootCollected,
     @Default([]) List<PowerUp> powerUps,
     @Default(0) int doubleScoreRemaining,

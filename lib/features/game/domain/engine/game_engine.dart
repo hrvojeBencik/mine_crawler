@@ -759,23 +759,41 @@ class GameEngine {
       return (updatedBoard, player);
     }
 
+    final posKey = '$row,$col';
+
     if (cell.state == CellState.flagged) {
+      // Unflagging
       final unflagged = cell.copyWith(state: CellState.unrevealed);
+      int correctFlags = player.correctFlags;
+      final newFlagged = List<String>.from(player.flaggedMinePositions);
+      if (cell.hasMine && newFlagged.contains(posKey)) {
+        correctFlags--;
+        newFlagged.remove(posKey);
+      }
       return (
         updateCell(updatedBoard, unflagged),
-        player.copyWith(flagsPlaced: player.flagsPlaced - 1),
+        player.copyWith(
+          flagsPlaced: player.flagsPlaced - 1,
+          correctFlags: correctFlags,
+          flaggedMinePositions: newFlagged,
+        ),
       );
     }
 
+    // Flagging — only count if first time for this position
     final flagged = cell.copyWith(state: CellState.flagged);
     int correctFlags = player.correctFlags;
-    if (cell.hasMine) correctFlags++;
-
+    final newFlagged = List<String>.from(player.flaggedMinePositions);
+    if (cell.hasMine && !newFlagged.contains(posKey)) {
+      correctFlags++;
+      newFlagged.add(posKey);
+    }
     return (
       updateCell(updatedBoard, flagged),
       player.copyWith(
         flagsPlaced: player.flagsPlaced + 1,
         correctFlags: correctFlags,
+        flaggedMinePositions: newFlagged,
       ),
     );
   }

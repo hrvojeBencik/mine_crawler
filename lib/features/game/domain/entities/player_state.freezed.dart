@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$PlayerState {
 
- int get hp; int get maxHp; int get score; int get streak; int get longestStreak; int get deepestZone; int get cellsRevealed; int get minesHit; int get flagsPlaced; int get correctFlags; int get lootCollected; List<PowerUp> get powerUps; int get doubleScoreRemaining; bool get shieldActive; int get coinsEarned;
+ int get hp; int get maxHp; int get score; int get streak; int get longestStreak; int get deepestZone; int get cellsRevealed; int get minesHit; int get flagsPlaced; int get correctFlags; List<String> get flaggedMinePositions; int get lootCollected; List<PowerUp> get powerUps; int get doubleScoreRemaining; bool get shieldActive; int get coinsEarned;
 /// Create a copy of PlayerState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +25,16 @@ $PlayerStateCopyWith<PlayerState> get copyWith => _$PlayerStateCopyWithImpl<Play
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PlayerState&&(identical(other.hp, hp) || other.hp == hp)&&(identical(other.maxHp, maxHp) || other.maxHp == maxHp)&&(identical(other.score, score) || other.score == score)&&(identical(other.streak, streak) || other.streak == streak)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.flagsPlaced, flagsPlaced) || other.flagsPlaced == flagsPlaced)&&(identical(other.correctFlags, correctFlags) || other.correctFlags == correctFlags)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&const DeepCollectionEquality().equals(other.powerUps, powerUps)&&(identical(other.doubleScoreRemaining, doubleScoreRemaining) || other.doubleScoreRemaining == doubleScoreRemaining)&&(identical(other.shieldActive, shieldActive) || other.shieldActive == shieldActive)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PlayerState&&(identical(other.hp, hp) || other.hp == hp)&&(identical(other.maxHp, maxHp) || other.maxHp == maxHp)&&(identical(other.score, score) || other.score == score)&&(identical(other.streak, streak) || other.streak == streak)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.flagsPlaced, flagsPlaced) || other.flagsPlaced == flagsPlaced)&&(identical(other.correctFlags, correctFlags) || other.correctFlags == correctFlags)&&const DeepCollectionEquality().equals(other.flaggedMinePositions, flaggedMinePositions)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&const DeepCollectionEquality().equals(other.powerUps, powerUps)&&(identical(other.doubleScoreRemaining, doubleScoreRemaining) || other.doubleScoreRemaining == doubleScoreRemaining)&&(identical(other.shieldActive, shieldActive) || other.shieldActive == shieldActive)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,hp,maxHp,score,streak,longestStreak,deepestZone,cellsRevealed,minesHit,flagsPlaced,correctFlags,lootCollected,const DeepCollectionEquality().hash(powerUps),doubleScoreRemaining,shieldActive,coinsEarned);
+int get hashCode => Object.hash(runtimeType,hp,maxHp,score,streak,longestStreak,deepestZone,cellsRevealed,minesHit,flagsPlaced,correctFlags,const DeepCollectionEquality().hash(flaggedMinePositions),lootCollected,const DeepCollectionEquality().hash(powerUps),doubleScoreRemaining,shieldActive,coinsEarned);
 
 @override
 String toString() {
-  return 'PlayerState(hp: $hp, maxHp: $maxHp, score: $score, streak: $streak, longestStreak: $longestStreak, deepestZone: $deepestZone, cellsRevealed: $cellsRevealed, minesHit: $minesHit, flagsPlaced: $flagsPlaced, correctFlags: $correctFlags, lootCollected: $lootCollected, powerUps: $powerUps, doubleScoreRemaining: $doubleScoreRemaining, shieldActive: $shieldActive, coinsEarned: $coinsEarned)';
+  return 'PlayerState(hp: $hp, maxHp: $maxHp, score: $score, streak: $streak, longestStreak: $longestStreak, deepestZone: $deepestZone, cellsRevealed: $cellsRevealed, minesHit: $minesHit, flagsPlaced: $flagsPlaced, correctFlags: $correctFlags, flaggedMinePositions: $flaggedMinePositions, lootCollected: $lootCollected, powerUps: $powerUps, doubleScoreRemaining: $doubleScoreRemaining, shieldActive: $shieldActive, coinsEarned: $coinsEarned)';
 }
 
 
@@ -45,7 +45,7 @@ abstract mixin class $PlayerStateCopyWith<$Res>  {
   factory $PlayerStateCopyWith(PlayerState value, $Res Function(PlayerState) _then) = _$PlayerStateCopyWithImpl;
 @useResult
 $Res call({
- int hp, int maxHp, int score, int streak, int longestStreak, int deepestZone, int cellsRevealed, int minesHit, int flagsPlaced, int correctFlags, int lootCollected, List<PowerUp> powerUps, int doubleScoreRemaining, bool shieldActive, int coinsEarned
+ int hp, int maxHp, int score, int streak, int longestStreak, int deepestZone, int cellsRevealed, int minesHit, int flagsPlaced, int correctFlags, List<String> flaggedMinePositions, int lootCollected, List<PowerUp> powerUps, int doubleScoreRemaining, bool shieldActive, int coinsEarned
 });
 
 
@@ -62,7 +62,7 @@ class _$PlayerStateCopyWithImpl<$Res>
 
 /// Create a copy of PlayerState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? hp = null,Object? maxHp = null,Object? score = null,Object? streak = null,Object? longestStreak = null,Object? deepestZone = null,Object? cellsRevealed = null,Object? minesHit = null,Object? flagsPlaced = null,Object? correctFlags = null,Object? lootCollected = null,Object? powerUps = null,Object? doubleScoreRemaining = null,Object? shieldActive = null,Object? coinsEarned = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? hp = null,Object? maxHp = null,Object? score = null,Object? streak = null,Object? longestStreak = null,Object? deepestZone = null,Object? cellsRevealed = null,Object? minesHit = null,Object? flagsPlaced = null,Object? correctFlags = null,Object? flaggedMinePositions = null,Object? lootCollected = null,Object? powerUps = null,Object? doubleScoreRemaining = null,Object? shieldActive = null,Object? coinsEarned = null,}) {
   return _then(_self.copyWith(
 hp: null == hp ? _self.hp : hp // ignore: cast_nullable_to_non_nullable
 as int,maxHp: null == maxHp ? _self.maxHp : maxHp // ignore: cast_nullable_to_non_nullable
@@ -74,7 +74,8 @@ as int,cellsRevealed: null == cellsRevealed ? _self.cellsRevealed : cellsReveale
 as int,minesHit: null == minesHit ? _self.minesHit : minesHit // ignore: cast_nullable_to_non_nullable
 as int,flagsPlaced: null == flagsPlaced ? _self.flagsPlaced : flagsPlaced // ignore: cast_nullable_to_non_nullable
 as int,correctFlags: null == correctFlags ? _self.correctFlags : correctFlags // ignore: cast_nullable_to_non_nullable
-as int,lootCollected: null == lootCollected ? _self.lootCollected : lootCollected // ignore: cast_nullable_to_non_nullable
+as int,flaggedMinePositions: null == flaggedMinePositions ? _self.flaggedMinePositions : flaggedMinePositions // ignore: cast_nullable_to_non_nullable
+as List<String>,lootCollected: null == lootCollected ? _self.lootCollected : lootCollected // ignore: cast_nullable_to_non_nullable
 as int,powerUps: null == powerUps ? _self.powerUps : powerUps // ignore: cast_nullable_to_non_nullable
 as List<PowerUp>,doubleScoreRemaining: null == doubleScoreRemaining ? _self.doubleScoreRemaining : doubleScoreRemaining // ignore: cast_nullable_to_non_nullable
 as int,shieldActive: null == shieldActive ? _self.shieldActive : shieldActive // ignore: cast_nullable_to_non_nullable
@@ -164,10 +165,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int hp,  int maxHp,  int score,  int streak,  int longestStreak,  int deepestZone,  int cellsRevealed,  int minesHit,  int flagsPlaced,  int correctFlags,  int lootCollected,  List<PowerUp> powerUps,  int doubleScoreRemaining,  bool shieldActive,  int coinsEarned)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int hp,  int maxHp,  int score,  int streak,  int longestStreak,  int deepestZone,  int cellsRevealed,  int minesHit,  int flagsPlaced,  int correctFlags,  List<String> flaggedMinePositions,  int lootCollected,  List<PowerUp> powerUps,  int doubleScoreRemaining,  bool shieldActive,  int coinsEarned)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PlayerState() when $default != null:
-return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStreak,_that.deepestZone,_that.cellsRevealed,_that.minesHit,_that.flagsPlaced,_that.correctFlags,_that.lootCollected,_that.powerUps,_that.doubleScoreRemaining,_that.shieldActive,_that.coinsEarned);case _:
+return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStreak,_that.deepestZone,_that.cellsRevealed,_that.minesHit,_that.flagsPlaced,_that.correctFlags,_that.flaggedMinePositions,_that.lootCollected,_that.powerUps,_that.doubleScoreRemaining,_that.shieldActive,_that.coinsEarned);case _:
   return orElse();
 
 }
@@ -185,10 +186,10 @@ return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStrea
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int hp,  int maxHp,  int score,  int streak,  int longestStreak,  int deepestZone,  int cellsRevealed,  int minesHit,  int flagsPlaced,  int correctFlags,  int lootCollected,  List<PowerUp> powerUps,  int doubleScoreRemaining,  bool shieldActive,  int coinsEarned)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int hp,  int maxHp,  int score,  int streak,  int longestStreak,  int deepestZone,  int cellsRevealed,  int minesHit,  int flagsPlaced,  int correctFlags,  List<String> flaggedMinePositions,  int lootCollected,  List<PowerUp> powerUps,  int doubleScoreRemaining,  bool shieldActive,  int coinsEarned)  $default,) {final _that = this;
 switch (_that) {
 case _PlayerState():
-return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStreak,_that.deepestZone,_that.cellsRevealed,_that.minesHit,_that.flagsPlaced,_that.correctFlags,_that.lootCollected,_that.powerUps,_that.doubleScoreRemaining,_that.shieldActive,_that.coinsEarned);case _:
+return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStreak,_that.deepestZone,_that.cellsRevealed,_that.minesHit,_that.flagsPlaced,_that.correctFlags,_that.flaggedMinePositions,_that.lootCollected,_that.powerUps,_that.doubleScoreRemaining,_that.shieldActive,_that.coinsEarned);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -205,10 +206,10 @@ return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStrea
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int hp,  int maxHp,  int score,  int streak,  int longestStreak,  int deepestZone,  int cellsRevealed,  int minesHit,  int flagsPlaced,  int correctFlags,  int lootCollected,  List<PowerUp> powerUps,  int doubleScoreRemaining,  bool shieldActive,  int coinsEarned)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int hp,  int maxHp,  int score,  int streak,  int longestStreak,  int deepestZone,  int cellsRevealed,  int minesHit,  int flagsPlaced,  int correctFlags,  List<String> flaggedMinePositions,  int lootCollected,  List<PowerUp> powerUps,  int doubleScoreRemaining,  bool shieldActive,  int coinsEarned)?  $default,) {final _that = this;
 switch (_that) {
 case _PlayerState() when $default != null:
-return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStreak,_that.deepestZone,_that.cellsRevealed,_that.minesHit,_that.flagsPlaced,_that.correctFlags,_that.lootCollected,_that.powerUps,_that.doubleScoreRemaining,_that.shieldActive,_that.coinsEarned);case _:
+return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStreak,_that.deepestZone,_that.cellsRevealed,_that.minesHit,_that.flagsPlaced,_that.correctFlags,_that.flaggedMinePositions,_that.lootCollected,_that.powerUps,_that.doubleScoreRemaining,_that.shieldActive,_that.coinsEarned);case _:
   return null;
 
 }
@@ -220,7 +221,7 @@ return $default(_that.hp,_that.maxHp,_that.score,_that.streak,_that.longestStrea
 
 
 class _PlayerState implements PlayerState {
-  const _PlayerState({this.hp = 3, this.maxHp = 3, this.score = 0, this.streak = 0, this.longestStreak = 0, this.deepestZone = 1, this.cellsRevealed = 0, this.minesHit = 0, this.flagsPlaced = 0, this.correctFlags = 0, this.lootCollected = 0, final  List<PowerUp> powerUps = const [], this.doubleScoreRemaining = 0, this.shieldActive = false, this.coinsEarned = 0}): _powerUps = powerUps;
+  const _PlayerState({this.hp = 3, this.maxHp = 3, this.score = 0, this.streak = 0, this.longestStreak = 0, this.deepestZone = 1, this.cellsRevealed = 0, this.minesHit = 0, this.flagsPlaced = 0, this.correctFlags = 0, final  List<String> flaggedMinePositions = const [], this.lootCollected = 0, final  List<PowerUp> powerUps = const [], this.doubleScoreRemaining = 0, this.shieldActive = false, this.coinsEarned = 0}): _flaggedMinePositions = flaggedMinePositions,_powerUps = powerUps;
   
 
 @override@JsonKey() final  int hp;
@@ -233,6 +234,13 @@ class _PlayerState implements PlayerState {
 @override@JsonKey() final  int minesHit;
 @override@JsonKey() final  int flagsPlaced;
 @override@JsonKey() final  int correctFlags;
+ final  List<String> _flaggedMinePositions;
+@override@JsonKey() List<String> get flaggedMinePositions {
+  if (_flaggedMinePositions is EqualUnmodifiableListView) return _flaggedMinePositions;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_flaggedMinePositions);
+}
+
 @override@JsonKey() final  int lootCollected;
  final  List<PowerUp> _powerUps;
 @override@JsonKey() List<PowerUp> get powerUps {
@@ -255,16 +263,16 @@ _$PlayerStateCopyWith<_PlayerState> get copyWith => __$PlayerStateCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _PlayerState&&(identical(other.hp, hp) || other.hp == hp)&&(identical(other.maxHp, maxHp) || other.maxHp == maxHp)&&(identical(other.score, score) || other.score == score)&&(identical(other.streak, streak) || other.streak == streak)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.flagsPlaced, flagsPlaced) || other.flagsPlaced == flagsPlaced)&&(identical(other.correctFlags, correctFlags) || other.correctFlags == correctFlags)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&const DeepCollectionEquality().equals(other._powerUps, _powerUps)&&(identical(other.doubleScoreRemaining, doubleScoreRemaining) || other.doubleScoreRemaining == doubleScoreRemaining)&&(identical(other.shieldActive, shieldActive) || other.shieldActive == shieldActive)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _PlayerState&&(identical(other.hp, hp) || other.hp == hp)&&(identical(other.maxHp, maxHp) || other.maxHp == maxHp)&&(identical(other.score, score) || other.score == score)&&(identical(other.streak, streak) || other.streak == streak)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.flagsPlaced, flagsPlaced) || other.flagsPlaced == flagsPlaced)&&(identical(other.correctFlags, correctFlags) || other.correctFlags == correctFlags)&&const DeepCollectionEquality().equals(other._flaggedMinePositions, _flaggedMinePositions)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&const DeepCollectionEquality().equals(other._powerUps, _powerUps)&&(identical(other.doubleScoreRemaining, doubleScoreRemaining) || other.doubleScoreRemaining == doubleScoreRemaining)&&(identical(other.shieldActive, shieldActive) || other.shieldActive == shieldActive)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,hp,maxHp,score,streak,longestStreak,deepestZone,cellsRevealed,minesHit,flagsPlaced,correctFlags,lootCollected,const DeepCollectionEquality().hash(_powerUps),doubleScoreRemaining,shieldActive,coinsEarned);
+int get hashCode => Object.hash(runtimeType,hp,maxHp,score,streak,longestStreak,deepestZone,cellsRevealed,minesHit,flagsPlaced,correctFlags,const DeepCollectionEquality().hash(_flaggedMinePositions),lootCollected,const DeepCollectionEquality().hash(_powerUps),doubleScoreRemaining,shieldActive,coinsEarned);
 
 @override
 String toString() {
-  return 'PlayerState(hp: $hp, maxHp: $maxHp, score: $score, streak: $streak, longestStreak: $longestStreak, deepestZone: $deepestZone, cellsRevealed: $cellsRevealed, minesHit: $minesHit, flagsPlaced: $flagsPlaced, correctFlags: $correctFlags, lootCollected: $lootCollected, powerUps: $powerUps, doubleScoreRemaining: $doubleScoreRemaining, shieldActive: $shieldActive, coinsEarned: $coinsEarned)';
+  return 'PlayerState(hp: $hp, maxHp: $maxHp, score: $score, streak: $streak, longestStreak: $longestStreak, deepestZone: $deepestZone, cellsRevealed: $cellsRevealed, minesHit: $minesHit, flagsPlaced: $flagsPlaced, correctFlags: $correctFlags, flaggedMinePositions: $flaggedMinePositions, lootCollected: $lootCollected, powerUps: $powerUps, doubleScoreRemaining: $doubleScoreRemaining, shieldActive: $shieldActive, coinsEarned: $coinsEarned)';
 }
 
 
@@ -275,7 +283,7 @@ abstract mixin class _$PlayerStateCopyWith<$Res> implements $PlayerStateCopyWith
   factory _$PlayerStateCopyWith(_PlayerState value, $Res Function(_PlayerState) _then) = __$PlayerStateCopyWithImpl;
 @override @useResult
 $Res call({
- int hp, int maxHp, int score, int streak, int longestStreak, int deepestZone, int cellsRevealed, int minesHit, int flagsPlaced, int correctFlags, int lootCollected, List<PowerUp> powerUps, int doubleScoreRemaining, bool shieldActive, int coinsEarned
+ int hp, int maxHp, int score, int streak, int longestStreak, int deepestZone, int cellsRevealed, int minesHit, int flagsPlaced, int correctFlags, List<String> flaggedMinePositions, int lootCollected, List<PowerUp> powerUps, int doubleScoreRemaining, bool shieldActive, int coinsEarned
 });
 
 
@@ -292,7 +300,7 @@ class __$PlayerStateCopyWithImpl<$Res>
 
 /// Create a copy of PlayerState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? hp = null,Object? maxHp = null,Object? score = null,Object? streak = null,Object? longestStreak = null,Object? deepestZone = null,Object? cellsRevealed = null,Object? minesHit = null,Object? flagsPlaced = null,Object? correctFlags = null,Object? lootCollected = null,Object? powerUps = null,Object? doubleScoreRemaining = null,Object? shieldActive = null,Object? coinsEarned = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? hp = null,Object? maxHp = null,Object? score = null,Object? streak = null,Object? longestStreak = null,Object? deepestZone = null,Object? cellsRevealed = null,Object? minesHit = null,Object? flagsPlaced = null,Object? correctFlags = null,Object? flaggedMinePositions = null,Object? lootCollected = null,Object? powerUps = null,Object? doubleScoreRemaining = null,Object? shieldActive = null,Object? coinsEarned = null,}) {
   return _then(_PlayerState(
 hp: null == hp ? _self.hp : hp // ignore: cast_nullable_to_non_nullable
 as int,maxHp: null == maxHp ? _self.maxHp : maxHp // ignore: cast_nullable_to_non_nullable
@@ -304,7 +312,8 @@ as int,cellsRevealed: null == cellsRevealed ? _self.cellsRevealed : cellsReveale
 as int,minesHit: null == minesHit ? _self.minesHit : minesHit // ignore: cast_nullable_to_non_nullable
 as int,flagsPlaced: null == flagsPlaced ? _self.flagsPlaced : flagsPlaced // ignore: cast_nullable_to_non_nullable
 as int,correctFlags: null == correctFlags ? _self.correctFlags : correctFlags // ignore: cast_nullable_to_non_nullable
-as int,lootCollected: null == lootCollected ? _self.lootCollected : lootCollected // ignore: cast_nullable_to_non_nullable
+as int,flaggedMinePositions: null == flaggedMinePositions ? _self._flaggedMinePositions : flaggedMinePositions // ignore: cast_nullable_to_non_nullable
+as List<String>,lootCollected: null == lootCollected ? _self.lootCollected : lootCollected // ignore: cast_nullable_to_non_nullable
 as int,powerUps: null == powerUps ? _self._powerUps : powerUps // ignore: cast_nullable_to_non_nullable
 as List<PowerUp>,doubleScoreRemaining: null == doubleScoreRemaining ? _self.doubleScoreRemaining : doubleScoreRemaining // ignore: cast_nullable_to_non_nullable
 as int,shieldActive: null == shieldActive ? _self.shieldActive : shieldActive // ignore: cast_nullable_to_non_nullable
