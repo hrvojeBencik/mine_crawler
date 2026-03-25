@@ -1383,6 +1383,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     // Progression
     _achievementsSource.updateProgress('first_crawl', 1);
+    _achievementsSource.updateProgress(
+      'complete_10_runs',
+      stats.totalRunsPlayed.toDouble(),
+    );
     if (summary.deepestZone >= 2) {
       _achievementsSource.updateProgress('reach_dustlands', 1);
     }
