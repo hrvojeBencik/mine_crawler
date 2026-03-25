@@ -380,6 +380,130 @@ class AchievementsLocalDataSource {
       iconName: 'help_outline',
       targetValue: 1,
     ),
+
+    // ── PHASE 3 GAP CLOSURE: 13 new achievements to reach 57 total ──
+
+    // Progression (2 new, total becomes 7)
+    Achievement(
+      id: 'reach_magma_fields',
+      title: 'Into the Fire',
+      description: 'Reach the Magma Fields (Zone 4)',
+      category: AchievementCategory.progression,
+      iconName: 'whatshot',
+      targetValue: 1,
+    ),
+    Achievement(
+      id: 'reach_deep_abyss',
+      title: 'Abyss Walker',
+      description: 'Reach the Deep Abyss (Zone 6)',
+      category: AchievementCategory.progression,
+      iconName: 'nightlight',
+      targetValue: 1,
+    ),
+    Achievement(
+      id: 'complete_10_runs',
+      title: 'Veteran Crawler',
+      description: 'Complete 10 runs',
+      category: AchievementCategory.progression,
+      iconName: 'military_tech',
+      targetValue: 10,
+    ),
+
+    // Skill (3 new, total becomes 12)
+    Achievement(
+      id: 'streak_100',
+      title: 'Century Streak',
+      description: 'Achieve a 100-cell reveal streak in a single run',
+      category: AchievementCategory.skill,
+      iconName: 'bolt',
+      targetValue: 100,
+    ),
+    Achievement(
+      id: 'no_damage_zone3',
+      title: 'Crystal Perfection',
+      description: 'Reach Zone 3 without hitting any mines',
+      category: AchievementCategory.skill,
+      iconName: 'shield',
+      targetValue: 1,
+    ),
+    Achievement(
+      id: 'flag_master',
+      title: 'Flag Master',
+      description: 'Correctly flag 50 mines in a single run',
+      category: AchievementCategory.skill,
+      iconName: 'flag',
+      targetValue: 50,
+    ),
+
+    // Collection (4 new, total becomes 10)
+    Achievement(
+      id: 'collect_200_loot',
+      title: 'Treasure Trove',
+      description: 'Collect 200 loot items across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'inventory_2',
+      targetValue: 200,
+    ),
+    Achievement(
+      id: 'reveal_5000_cells',
+      title: 'Senior Cartographer',
+      description: 'Reveal 5,000 cells across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'map',
+      targetValue: 5000,
+    ),
+    Achievement(
+      id: 'reveal_25000_cells',
+      title: 'Master Cartographer',
+      description: 'Reveal 25,000 cells across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'public',
+      targetValue: 25000,
+    ),
+    Achievement(
+      id: 'earn_5000_coins',
+      title: 'Coin Hoarder',
+      description: 'Earn 5,000 coins across all runs',
+      category: AchievementCategory.collection,
+      iconName: 'savings',
+      targetValue: 5000,
+    ),
+
+    // Streak (2 new, total becomes 5)
+    Achievement(
+      id: 'weekly_3_week',
+      title: 'Weekend Warrior',
+      description: 'Complete weekly challenges 3 weeks in a row',
+      category: AchievementCategory.streak,
+      iconName: 'date_range',
+      targetValue: 3,
+    ),
+    Achievement(
+      id: 'weekly_8_week',
+      title: 'Weekly Devotee',
+      description: 'Complete weekly challenges 8 weeks in a row',
+      category: AchievementCategory.streak,
+      iconName: 'event_repeat',
+      targetValue: 8,
+    ),
+
+    // Challenge (2 new, total becomes 8)
+    Achievement(
+      id: 'score_10000',
+      title: 'Score Chaser',
+      description: 'Score 10,000 points in a single run',
+      category: AchievementCategory.challenge,
+      iconName: 'trending_up',
+      targetValue: 10000,
+    ),
+    Achievement(
+      id: 'score_50000',
+      title: 'High Roller',
+      description: 'Score 50,000 points in a single run',
+      category: AchievementCategory.challenge,
+      iconName: 'leaderboard',
+      targetValue: 50000,
+    ),
   ];
 
   List<Achievement> getAchievements() {
