@@ -54,12 +54,13 @@ Plans:
   2. Clearing a biome triggers a congratulatory popup with biome-specific flavor text; no popup appears for Zone 0 (Grasslands)
   3. Tapping a cell more than 5 cells from the nearest revealed cell is rejected with visible feedback (shake or tooltip); cascade reveals are unaffected
   4. No existing player's achievement progress is lost after the update; newly added achievements appear as locked for all existing players
-**Plans**: 3 plans
+**Plans**: 4 plans
 **UI hint**: yes
 Plans:
 - [x] 03-01-PLAN.md — Fix GameState Freezed schema gap + 5-cell distance enforcement (BUG-03)
 - [x] 03-02-PLAN.md — Achievement expansion to ~57 entries + category TabBar UI (ACH-01, ACH-03)
 - [x] 03-03-PLAN.md — Biome popup flavor text/stats + achievement trigger wiring (ACH-02, ACH-01)
+- [ ] 03-04-PLAN.md — Gap closure: add 13 missing achievement definitions to reach ~57 target (ACH-01)
 
 ## Progress
 
@@ -70,4 +71,4 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Bug Fixes & Visual Correctness | 3/3 | Complete   | 2026-03-24 |
 | 2. Organic Chunk Generation | 0/1 | Not started | - |
-| 3. Achievement Expansion & Exploration Polish | 3/3 | Complete   | 2026-03-25 |
+| 3. Achievement Expansion & Exploration Polish | 3/4 | Gap closure | - |
