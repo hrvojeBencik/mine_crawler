@@ -11,8 +11,6 @@ part 'game_state.freezed.dart';
 
 enum GameStatus { idle, playing, paused, runOver }
 
-enum PowerUpPhase { idle, targeting, executing }
-
 @freezed
 abstract class GameState with _$GameState {
   const GameState._();
@@ -31,14 +29,9 @@ abstract class GameState with _$GameState {
     @Default(false) bool showMineHitOverlay,
     @Default(false) bool showZoneTransition,
     @Default(0) int transitionZone,
-    // Biome-cleared celebration (shows when leaving a zone)
-    @Default(false) bool showBiomeCleared,
-    @Default(0) int clearedBiomeZone,
     // Power-up targeting mode
     PowerUpType? targetingPowerUp,
     @Default(-1) int targetingSlotIndex,
-    @Default(PowerUpPhase.idle) PowerUpPhase powerUpPhase,
-    String? pendingToast,
     // Continue (rewarded ad)
     @Default(false) bool canContinue,
     @Default(0) int continueCount,
@@ -48,21 +41,17 @@ abstract class GameState with _$GameState {
     DateTime? dailyChallengeDate,
     // Daily challenge cell limit (0 = unlimited) — kept for backward compat
     @Default(0) int dailyCellsTarget,
-    // Weekly challenge
-    @Default(false) bool isWeeklyChallenge,
-    DailyChallengeGoal? weeklyChallengeGoal,
-    DateTime? weeklyChallengeDate,
     // Classic mode — null means normal adventure mode
     ClassicSize? classicSize,
-    // Hardcore mode — 1 HP, no loot, max danger from the start
-    @Default(false) bool isHardcoreMode,
+    // Toast message to display after a state change (e.g. version mismatch end-run)
+    String? pendingToast,
   }) = _GameState;
 
   /// True if playing any classic variant (finite or unlimited).
   bool get isClassicMode => classicSize != null;
 
-  /// True if playing a mode with no boosts (classic or hardcore).
-  bool get isVanillaMode => classicSize != null || isHardcoreMode;
+  /// True if playing classic mode with no boosts (all classic variants).
+  bool get isVanillaMode => classicSize != null;
 
   /// True if playing a finite-board classic game (small/medium/large).
   bool get isFiniteBoard =>

@@ -11,9 +11,11 @@ import '../entities/biome_config.dart';
 class GameEngine {
   static const int chunkSize = 8;
 
-  /// Optional biome resolver override (e.g. for Hardcore Mode).
-  /// When set, used instead of [BiomeConfig.forZone] during mine generation.
-  static BiomeConfig Function(int zone)? biomeResolver;
+  /// Current generator version. Increment when generation algorithm changes
+  /// would produce different chunk output for the same seed.
+  /// Version 1 = pre-smoothing (legacy saves without this field default to 1).
+  /// Version 2 = with CA smoothing.
+  static const int generatorVersion = 2;
 
   /// Tracks mine positions removed by first-click safety.
   /// Persisted across chunk pruning/regeneration and save/load.
@@ -97,26 +99,69 @@ class GameEngine {
       }
     }
 
-    // Place loot and hot cells, build final cell grid.
-    // Each cell uses its own biome and a per-cell deterministic RNG so that
-    // loot/hot transitions are smooth across chunk boundaries.
+    // Phase 2.5: CA zone smoothing for organic biome boundaries (D-01, D-05)
+    // Smoothing affects visual zone assignment only — mine placement is unchanged (D-02)
+    final rawZoneMap = _buildZoneMap(chunkX, chunkY, spawnRow, spawnCol);
+    final smoothedZoneMap = _smoothZoneMap(
+      rawZoneMap, chunkX, chunkY, seed, spawnRow, spawnCol,
+    );
+
+    // Use a separate RNG for loot/hot placement to keep it deterministic
+    // (must match the original RNG sequence after mine+cluster placement)
+    final chunkSeed = seed + chunkX * 73856093 + chunkY * 19349663;
+    final rng = Random(chunkSeed);
+
+    // Advance the RNG past the mine placement and cluster phases
+    // to keep loot/hot placement deterministic
+    for (int r = 0; r < chunkSize; r++) {
+      for (int c = 0; c < chunkSize; c++) {
+        rng.nextDouble(); // mine density check
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+        if (_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) continue;
+        // If this cell got a mine in the original pass, shadow mine check happened
+        if (mines[r][c] && biome.shadowMineChance > 0) {
+          rng.nextDouble(); // shadow mine check
+        }
+      }
+    }
+    // Advance past cluster phase
+    if (biome.mineClusterChance > 0) {
+      // Re-run the cluster logic with the same RNG to advance it properly
+      final clusterRng = Random(chunkSeed);
+      // Skip mine placement phase
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          clusterRng.nextDouble();
+          final globalRow = chunkX * chunkSize + r;
+          final globalCol = chunkY * chunkSize + c;
+          if (!_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) {
+            // check shadow mine if this was a mine
+            // We need to track which cells got mines in base pass
+          }
+        }
+      }
+      // The cluster phase advances RNG for each mine cell
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          if (mines[r][c]) {
+            rng.nextDouble(); // cluster chance check
+          }
+        }
+      }
+    }
+
+    // Place loot and hot cells, build final cell grid
+    // Use a separate deterministic RNG for loot to avoid RNG sequencing issues
+    final lootRng = Random(chunkSeed ^ 0xDEADBEEF);
     List<List<Cell>> cells = List.generate(chunkSize, (r) {
       return List.generate(chunkSize, (c) {
         final globalRow = chunkX * chunkSize + r;
         final globalCol = chunkY * chunkSize + c;
 
-        final cellDist = cellDistanceToSpawn(
-          globalRow, globalCol, spawnRow, spawnCol,
-        );
-        final cellZone = getZoneForDistance(cellDist);
-        final cellBiome = biomeResolver != null
-            ? biomeResolver!(cellZone)
-            : BiomeConfig.forZone(cellZone);
-
-        // Per-cell deterministic RNG for loot/hot (unique salt)
-        final lootRng = Random(
-          seed ^ (globalRow * 31337) ^ (globalCol * 87671),
-        );
+        // Use smoothed zone for per-cell biome (visual + loot rates)
+        final cellZone = smoothedZoneMap[r][c];
+        final cellBiome = BiomeConfig.forZone(cellZone);
 
         LootType? loot;
         if (!mines[r][c]) {
@@ -142,6 +187,7 @@ class GameEngine {
           loot: loot,
           hasShimmer: false,
           isHot: isHot,
+          biomeZone: cellZone,
         );
       });
     });
@@ -151,9 +197,6 @@ class GameEngine {
 
   /// Generate just the mine map for a chunk (no cells, no loot).
   /// Returns (mines, shadowMines, biome, zone).
-  ///
-  /// Uses per-cell biome and per-cell deterministic RNG so that mine density
-  /// transitions smoothly across the grid instead of jumping at chunk borders.
   static (List<List<bool>>, List<List<bool>>, BiomeConfig, int)
   _generateMineMap(
     int chunkX,
@@ -162,15 +205,15 @@ class GameEngine {
     int spawnRow,
     int spawnCol,
   ) {
-    // Chunk-level zone is kept for metadata (biomeZone field on Chunk).
+    final chunkSeed = seed + chunkX * 73856093 + chunkY * 19349663;
+    final rng = Random(chunkSeed);
+
     final centerRow = chunkX * chunkSize + chunkSize ~/ 2;
     final centerCol = chunkY * chunkSize + chunkSize ~/ 2;
     final zone = getZoneForDistance(
       cellDistanceToSpawn(centerRow, centerCol, spawnRow, spawnCol),
     );
-    final chunkBiome = biomeResolver != null
-        ? biomeResolver!(zone)
-        : BiomeConfig.forZone(zone);
+    final biome = BiomeConfig.forZone(zone);
 
     List<List<bool>> mines = List.generate(
       chunkSize,
@@ -181,9 +224,7 @@ class GameEngine {
       (_) => List.filled(chunkSize, false),
     );
 
-    // Phase 1: Place mines using per-cell biome and per-cell deterministic RNG.
-    // Each cell gets its own RNG derived from its global position, so changing
-    // one cell's biome never affects another cell's mine placement.
+    // Place mines
     for (int r = 0; r < chunkSize; r++) {
       for (int c = 0; c < chunkSize; c++) {
         final globalRow = chunkX * chunkSize + r;
@@ -191,71 +232,111 @@ class GameEngine {
 
         if (_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) continue;
 
-        final cellDist = cellDistanceToSpawn(
-          globalRow, globalCol, spawnRow, spawnCol,
-        );
-        final cellZone = getZoneForDistance(cellDist);
-        final cellBiome = biomeResolver != null
-            ? biomeResolver!(cellZone)
-            : BiomeConfig.forZone(cellZone);
-
-        // Per-cell deterministic RNG (unique salt for mine placement)
-        final cellRng = Random(
-          seed ^ (globalRow * 73856093) ^ (globalCol * 19349663),
-        );
-
-        if (cellRng.nextDouble() < cellBiome.mineDensity) {
+        if (rng.nextDouble() < biome.mineDensity) {
           mines[r][c] = true;
 
-          if (cellRng.nextDouble() < cellBiome.shadowMineChance) {
+          if (biome.shadowMineChance > 0 &&
+              rng.nextDouble() < biome.shadowMineChance) {
             shadowMines[r][c] = true;
           }
         }
       }
     }
 
-    // Phase 2: Mine clusters — each mine cell independently decides whether
-    // to spawn a cluster using its own biome and a separate deterministic RNG.
-    for (int r = 0; r < chunkSize; r++) {
-      for (int c = 0; c < chunkSize; c++) {
-        if (!mines[r][c]) continue;
-
-        final globalRow = chunkX * chunkSize + r;
-        final globalCol = chunkY * chunkSize + c;
-        final cellDist = cellDistanceToSpawn(
-          globalRow, globalCol, spawnRow, spawnCol,
-        );
-        final cellZone = getZoneForDistance(cellDist);
-        final cellBiome = biomeResolver != null
-            ? biomeResolver!(cellZone)
-            : BiomeConfig.forZone(cellZone);
-
-        if (cellBiome.mineClusterChance <= 0) continue;
-
-        // Separate deterministic RNG for clusters (different salt)
-        final clusterRng = Random(
-          seed ^ (globalRow * 48611) ^ (globalCol * 96769),
-        );
-
-        if (clusterRng.nextDouble() < cellBiome.mineClusterChance) {
-          final neighbors = _getNeighborPositions(r, c, chunkSize);
-          final shuffled = List.of(neighbors)..shuffle(clusterRng);
-          int toAdd = clusterRng.nextInt(2) + 1;
-          for (final pos in shuffled) {
-            if (toAdd <= 0) break;
-            final gr = chunkX * chunkSize + pos.$1;
-            final gc = chunkY * chunkSize + pos.$2;
-            if (!mines[pos.$1][pos.$2] &&
-                !_isNearSpawn(gr, gc, spawnRow, spawnCol)) {
-              mines[pos.$1][pos.$2] = true;
-              toAdd--;
+    // Mine clusters for Zone 3+
+    if (biome.mineClusterChance > 0) {
+      for (int r = 0; r < chunkSize; r++) {
+        for (int c = 0; c < chunkSize; c++) {
+          if (mines[r][c] && rng.nextDouble() < biome.mineClusterChance) {
+            final neighbors = _getNeighborPositions(r, c, chunkSize);
+            final shuffled = List.of(neighbors)..shuffle(rng);
+            int toAdd = rng.nextInt(2) + 1;
+            for (final pos in shuffled) {
+              if (toAdd <= 0) break;
+              final gr = chunkX * chunkSize + pos.$1;
+              final gc = chunkY * chunkSize + pos.$2;
+              if (!mines[pos.$1][pos.$2] &&
+                  !_isNearSpawn(gr, gc, spawnRow, spawnCol)) {
+                mines[pos.$1][pos.$2] = true;
+                toAdd--;
+              }
             }
           }
         }
       }
     }
 
-    return (mines, shadowMines, chunkBiome, zone);
+    return (mines, shadowMines, biome, zone);
+  }
+
+  /// Build a per-cell zone map for a chunk (chunkSize x chunkSize grid of zone ints).
+  static List<List<int>> _buildZoneMap(
+    int chunkX, int chunkY, int spawnRow, int spawnCol,
+  ) {
+    return List.generate(chunkSize, (r) {
+      return List.generate(chunkSize, (c) {
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+        return getZoneForDistance(
+          cellDistanceToSpawn(globalRow, globalCol, spawnRow, spawnCol),
+        );
+      });
+    });
+  }
+
+  /// Apply cellular automata majority-rule smoothing to zone boundaries.
+  /// Uses Moore neighborhood (8 neighbors + self = 9 cells). A cell takes
+  /// the most common zone in its neighborhood; ties keep current zone.
+  /// Out-of-chunk neighbors use raw getZoneForDistance (no cross-chunk dependency).
+  static List<List<int>> _smoothZoneMap(
+    List<List<int>> zoneMap,
+    int chunkX,
+    int chunkY,
+    int seed,
+    int spawnRow,
+    int spawnCol, {
+    int passes = 1,
+  }) {
+    var current = zoneMap;
+    for (int pass = 0; pass < passes; pass++) {
+      final next = List.generate(
+        chunkSize,
+        (r) => List.generate(chunkSize, (c) {
+          final counts = <int, int>{};
+          for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+              final nr = r + dr;
+              final nc = c + dc;
+              int z;
+              if (nr >= 0 && nr < chunkSize && nc >= 0 && nc < chunkSize) {
+                z = current[nr][nc];
+              } else {
+                // Out-of-chunk: use raw zone formula (no cross-chunk dependency)
+                final globalRow = chunkX * chunkSize + nr;
+                final globalCol = chunkY * chunkSize + nc;
+                z = getZoneForDistance(
+                  cellDistanceToSpawn(globalRow, globalCol, spawnRow, spawnCol),
+                );
+              }
+              counts[z] = (counts[z] ?? 0) + 1;
+            }
+          }
+          // Majority vote; ties keep current zone (stable)
+          final currentZone = current[r][c];
+          int bestZone = currentZone;
+          int bestCount = 0;
+          for (final entry in counts.entries) {
+            if (entry.value > bestCount) {
+              bestCount = entry.value;
+              bestZone = entry.key;
+            }
+          }
+          return bestZone;
+        }),
+      );
+      current = next;
+    }
+    return current;
   }
 
   /// Check if a global position has a mine by generating its chunk's mine map.
@@ -766,41 +847,23 @@ class GameEngine {
       return (updatedBoard, player);
     }
 
-    final posKey = '$row,$col';
-
     if (cell.state == CellState.flagged) {
-      // Unflagging
       final unflagged = cell.copyWith(state: CellState.unrevealed);
-      int correctFlags = player.correctFlags;
-      final newFlagged = List<String>.from(player.flaggedMinePositions);
-      if (cell.hasMine && newFlagged.contains(posKey)) {
-        correctFlags--;
-        newFlagged.remove(posKey);
-      }
       return (
         updateCell(updatedBoard, unflagged),
-        player.copyWith(
-          flagsPlaced: player.flagsPlaced - 1,
-          correctFlags: correctFlags,
-          flaggedMinePositions: newFlagged,
-        ),
+        player.copyWith(flagsPlaced: player.flagsPlaced - 1),
       );
     }
 
-    // Flagging — only count if first time for this position
     final flagged = cell.copyWith(state: CellState.flagged);
     int correctFlags = player.correctFlags;
-    final newFlagged = List<String>.from(player.flaggedMinePositions);
-    if (cell.hasMine && !newFlagged.contains(posKey)) {
-      correctFlags++;
-      newFlagged.add(posKey);
-    }
+    if (cell.hasMine) correctFlags++;
+
     return (
       updateCell(updatedBoard, flagged),
       player.copyWith(
         flagsPlaced: player.flagsPlaced + 1,
         correctFlags: correctFlags,
-        flaggedMinePositions: newFlagged,
       ),
     );
   }
@@ -996,17 +1059,12 @@ class GameEngine {
 
   // === BOARD INITIALIZATION ===
 
-  static Board createBoard(
-    int seed, {
-    List<String> removedMines = const [],
-    BiomeConfig Function(int zone)? overrideBiomeResolver,
-  }) {
+  static Board createBoard(int seed, {List<String> removedMines = const []}) {
     // Clear mine map cache for the new game
     _mineMapCache.clear();
     _removedMines
       ..clear()
       ..addAll(removedMines);
-    biomeResolver = overrideBiomeResolver;
 
     const spawnRow = 0;
     const spawnCol = 0;

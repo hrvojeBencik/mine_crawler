@@ -20,5 +20,6 @@ abstract class Cell with _$Cell {
     @Default(false) bool isHot,
     @Default(0) int hotTimer,
     @Default(false) bool isShadowMine,
+    @Default(0) int biomeZone,
   }) = _Cell;
 }
