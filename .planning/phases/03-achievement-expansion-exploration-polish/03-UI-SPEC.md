@@ -38,18 +38,15 @@ Declared values (must be multiples of 4):
 |-------|-------|-------|
 | xs | 4px | Icon-to-text gaps, progress bar margin |
 | sm | 8px | Achievement card bottom margin, inline element spacing |
-| md | 12px | Achievement card internal padding (`all: 12`) |
 | lg | 16px | Page padding (`all: 16`), list horizontal padding |
-| xl | 20px | Biome overlay checkmark-to-text gap |
-| 2xl | 24px | Category section vertical gap, biome overlay card padding (vertical: 28 rounds to 28, stated below) |
-| 3xl | 32px | Biome overlay card horizontal padding, tab bar horizontal inset |
+| 2xl | 24px | Category section vertical gap |
+| 3xl | 32px | Tab bar horizontal inset |
 
-Exceptions:
-- BiomeClearedOverlay card: `padding: EdgeInsets.symmetric(horizontal: 32, vertical: 28)` — preserves existing animation contract (D-07)
-- BiomeClearedOverlay card margin: `margin: EdgeInsets.symmetric(horizontal: 40)` — preserves existing contract
-- Touch targets (achievement icon container, tab items): minimum 44px height enforced by Flutter TabBar defaults and the 44×44 icon container in `_AchievementCard`
+Touch targets (achievement icon container, tab items): minimum 44px height enforced by Flutter TabBar defaults and the 44×44 icon container in `_AchievementCard`.
 
-Source: existing values extracted from `achievements_page.dart` and `biome_cleared_overlay.dart`
+Note: BiomeClearedOverlay internal spacing values (`padding: EdgeInsets.symmetric(horizontal: 32, vertical: 28)`, `margin: EdgeInsets.symmetric(horizontal: 40)`) are pre-existing code values in untouched code (D-07). They are not designed in this phase and are not declared as spacing tokens.
+
+Source: existing values extracted from `achievements_page.dart`
 
 ---
 
@@ -57,20 +54,20 @@ Source: existing values extracted from `achievements_page.dart` and `biome_clear
 
 All roles use Inter (GoogleFonts.inter). Line heights are Flutter defaults unless noted.
 
+Weights designed in this phase: regular (w400) + semibold (w600).
+
 | Role | Size | Weight | Line Height | Flutter TextTheme Slot | Usage |
 |------|------|--------|-------------|------------------------|-------|
-| Body | 14sp | 400 (regular) | 1.5 | bodyMedium | Achievement description text, biome stat values |
-| Label | 12sp | 500 (medium) | 1.4 | labelMedium / bodySmall | Achievement description (locked/hidden: `???`), progress label, tab badge |
-| Heading | 16sp | 600 (semibold) | 1.3 | headlineSmall / titleSmall | Achievement card title, tab category name |
-| Display | 26sp | 900 (black) | 1.2 | custom inline style | Biome name in BiomeClearedOverlay (preserves existing contract) |
+| Label | 12sp | 400 (regular) | 1.4 | labelMedium / bodySmall | Achievement description (locked/hidden: `???`), progress label, tab badge, stat row labels |
+| Body | 14sp | 400 (regular) | 1.5 | bodyMedium | Achievement description text, biome stat values, biome flavor text (italic variant) |
+| Heading | 16sp | 600 (semibold) | 1.3 | headlineSmall / titleSmall | Achievement card title, tab category name, stat row values |
+| Display | 26sp | 600 (semibold) | 1.2 | custom inline style | Biome name in BiomeClearedOverlay — semibold for new content only |
 
-Additional fixed styles within BiomeClearedOverlay (preserve existing — D-07):
-- "CLEARED" label: 14sp, w800, letterSpacing 6, biome.primaryColor
-- Biome flavor text (new): 14sp, w400, color textSecondary (0xFF8D8D8D), centered, italic
-- Stat row labels (new): 12sp, w500, color textTertiary (0xFF5A5A6A)
-- Stat row values (new): 14sp, w600, color textPrimary (0xFFFFFFFF)
+Additional fixed styles within BiomeClearedOverlay that are pre-existing and NOT modified in this phase (D-07 — inherited from existing widget, read-only):
+- "CLEARED" label: 14sp, w800, letterSpacing 6, biome.primaryColor — pre-existing, not a new design decision
+- Biome display name (original): w900 — pre-existing, not a new design decision
 
-Weights used in this phase: regular (w400) + semibold (w600). Display-level overlay text uses w800/w900 but is scoped to BiomeClearedOverlay and preserves the existing contract — not a new design decision.
+New content added inside BiomeClearedOverlay uses only the two declared weights above (w400, w600).
 
 Source: `lib/core/theme/app_typography.dart`, existing `biome_cleared_overlay.dart`
 
@@ -200,7 +197,7 @@ Zones beyond 5 fall back to: `"Biome ${zone} cleared. The map expands."` (generi
 | Empty category subtext | omit — body copy is sufficient |
 | Error state heading | "Couldn't load achievements." |
 | Error state body | "Something went wrong. Tap to retry." |
-| Error state CTA | "Retry" |
+| Error state CTA | "Try Again" |
 | Distance rejection toast | "Too far — expand from nearby cells" |
 | BiomeClearedOverlay "CLEARED" label | "CLEARED" (all caps, letterSpacing 6 — existing) |
 | Biome stat label — cells | "Cells" |
