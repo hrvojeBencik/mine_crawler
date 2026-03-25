@@ -41,7 +41,9 @@ Plans:
   1. Biome boundary edges appear curved and irregular rather than squared or grid-aligned
   2. Players with in-progress runs who update the app are not silently corrupted; a version mismatch shows a graceful end-run dialog
   3. Daily challenge seeds remain deterministic: the same seed produces the same mine placement as before (smoothing is a post-pass only)
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 02-01-PLAN.md — CA zone smoothing + generatorVersion save guard (VIS-03)
 
 ### Phase 3: Achievement Expansion & Exploration Polish
 **Goal**: Players have a much richer achievement set to pursue, celebrate biome clears with flavor text, and feel the natural frontier constraint of expanding outward from grasslands
@@ -63,5 +65,5 @@ Phases execute in numeric order: 1 → 2 → 3
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Bug Fixes & Visual Correctness | 3/3 | Complete   | 2026-03-24 |
-| 2. Organic Chunk Generation | 0/? | Not started | - |
+| 2. Organic Chunk Generation | 0/1 | Not started | - |
 | 3. Achievement Expansion & Exploration Polish | 0/? | Not started | - |
