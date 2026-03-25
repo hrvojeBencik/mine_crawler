@@ -57,7 +57,7 @@ Plans:
 **Plans**: 3 plans
 **UI hint**: yes
 Plans:
-- [ ] 03-01-PLAN.md — Fix GameState Freezed schema gap + 5-cell distance enforcement (BUG-03)
+- [x] 03-01-PLAN.md — Fix GameState Freezed schema gap + 5-cell distance enforcement (BUG-03)
 - [x] 03-02-PLAN.md — Achievement expansion to ~57 entries + category TabBar UI (ACH-01, ACH-03)
 - [ ] 03-03-PLAN.md — Biome popup flavor text/stats + achievement trigger wiring (ACH-02, ACH-01)
 
@@ -70,4 +70,4 @@ Phases execute in numeric order: 1 → 2 → 3
 |-------|----------------|--------|-----------|
 | 1. Bug Fixes & Visual Correctness | 3/3 | Complete   | 2026-03-24 |
 | 2. Organic Chunk Generation | 0/1 | Not started | - |
-| 3. Achievement Expansion & Exploration Polish | 0/3 | Not started | - |
+| 3. Achievement Expansion & Exploration Polish | 2/3 | In Progress|  |

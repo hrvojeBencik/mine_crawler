@@ -15,7 +15,7 @@
 
 - [x] **BUG-01**: Invalid boost combinations (scan→heal, etc.) show user-friendly error message instead of error screen; introduce power-up state machine
 - [x] **BUG-02**: Daily/weekly challenge progress only counts unique actions (flag on same spot doesn't count twice); all challenge types audited for similar exploits
-- [ ] **BUG-03**: Cell opening restricted to max 5 cells from nearest revealed cell; player must expand outward from grasslands
+- [x] **BUG-03**: Cell opening restricted to max 5 cells from nearest revealed cell; player must expand outward from grasslands
 
 ### Achievements
 
@@ -64,7 +64,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ACH-01 | Phase 3 | Complete |
 | ACH-02 | Phase 3 | Pending |
 | ACH-03 | Phase 3 | Complete |
-| BUG-03 | Phase 3 | Pending |
+| BUG-03 | Phase 3 | Complete |
 
 **Coverage:**
 - v1 requirements: 9 total

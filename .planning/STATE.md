@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
 status: Ready to execute
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-03-25T21:13:05.220Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-03-25T21:14:00.169Z"
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 7
-  completed_plans: 5
+  completed_plans: 6
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-03-24)
 ## Current Position
 
 Phase: 03 (achievement-expansion-exploration-polish) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 
 ## Performance Metrics
 
@@ -51,6 +51,7 @@ Plan: 2 of 3
 | Phase 01-bug-fixes-visual-correctness P03 | 10 | 2 tasks | 4 files |
 | Phase 02 P01 | 25 | 2 tasks | 8 files |
 | Phase 03 P02 | 194 | 2 tasks | 4 files |
+| Phase 03 P01 | 15 | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -72,6 +73,9 @@ Recent decisions affecting current work:
 - [Phase 02]: pendingToast added to GameState as String? to carry version mismatch message
 - [Phase 03]: Manually updated achievement.g.dart enum map for 3 new AchievementCategory values — build_runner skips in worktree context
 - [Phase 03]: Achievement IDs are immutable keys — 30 new achievements appended to existing 14 (total 44); all new category IDs present
+- [Phase 03-01]: PowerUpPhase enum placed in game_state.dart to co-locate all BLoC state enums with GameStatus
+- [Phase 03-01]: _biomeResolver static field on GameEngine matches existing _removedMines pattern for per-run biome configuration
+- [Phase 03-01]: GameSaveState isHardcoreMode defaults to false for backward-compatible save migration
 
 ### Pending Todos
 
@@ -85,6 +89,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-25T21:13:05.217Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-03-25T21:14:00.166Z
+Stopped at: Completed 03-01-PLAN.md
 Resume file: None
