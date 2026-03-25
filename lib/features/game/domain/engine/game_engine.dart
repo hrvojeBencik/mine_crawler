@@ -23,6 +23,10 @@ class GameEngine {
 
   static List<String> get removedMinePositions => _removedMines.toList();
 
+  /// Optional biome resolver override (e.g. HardcoreBiome.forZone).
+  /// When set, replaces BiomeConfig.forZone(zone) in chunk generation.
+  static BiomeConfig Function(int zone)? _biomeResolver;
+
   static void setRemovedMinePositions(List<String> positions) {
     _removedMines
       ..clear()
@@ -213,7 +217,7 @@ class GameEngine {
     final zone = getZoneForDistance(
       cellDistanceToSpawn(centerRow, centerCol, spawnRow, spawnCol),
     );
-    final biome = BiomeConfig.forZone(zone);
+    final biome = (_biomeResolver ?? BiomeConfig.forZone)(zone);
 
     List<List<bool>> mines = List.generate(
       chunkSize,
@@ -1059,12 +1063,17 @@ class GameEngine {
 
   // === BOARD INITIALIZATION ===
 
-  static Board createBoard(int seed, {List<String> removedMines = const []}) {
+  static Board createBoard(
+    int seed, {
+    List<String> removedMines = const [],
+    BiomeConfig Function(int zone)? overrideBiomeResolver,
+  }) {
     // Clear mine map cache for the new game
     _mineMapCache.clear();
     _removedMines
       ..clear()
       ..addAll(removedMines);
+    _biomeResolver = overrideBiomeResolver;
 
     const spawnRow = 0;
     const spawnCol = 0;

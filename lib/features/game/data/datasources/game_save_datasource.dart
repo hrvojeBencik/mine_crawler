@@ -17,9 +17,21 @@ class GameSaveDataSource {
     return _box.containsKey(_saveKey);
   }
 
+  bool isSavedGameHardcore() {
+    final raw = _box.get(_saveKey);
+    if (raw == null) return false;
+    try {
+      final data = jsonDecode(raw as String) as Map<String, dynamic>;
+      return data['isHardcoreMode'] as bool? ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> saveGame({
     required int seed,
     required bool isDailyChallenge,
+    required bool isHardcoreMode,
     required DateTime runStartTime,
     required bool canContinue,
     required int continueCount,
@@ -46,6 +58,7 @@ class GameSaveDataSource {
       'seed': seed,
       'generatorVersion': GameEngine.generatorVersion,
       'isDailyChallenge': isDailyChallenge,
+      'isHardcoreMode': isHardcoreMode,
       'runStartTime': runStartTime.toIso8601String(),
       'canContinue': canContinue,
       'continueCount': continueCount,
@@ -143,6 +156,7 @@ class GameSaveDataSource {
       return GameSaveState(
         seed: seed,
         isDailyChallenge: data['isDailyChallenge'] as bool,
+        isHardcoreMode: data['isHardcoreMode'] as bool? ?? false,
         runStartTime: DateTime.parse(data['runStartTime'] as String),
         canContinue: data['canContinue'] as bool,
         continueCount: data['continueCount'] as int,
@@ -165,6 +179,7 @@ class GameSaveDataSource {
 class GameSaveState {
   final int seed;
   final bool isDailyChallenge;
+  final bool isHardcoreMode;
   final DateTime runStartTime;
   final bool canContinue;
   final int continueCount;
@@ -180,6 +195,7 @@ class GameSaveState {
     required this.continueCount,
     required this.player,
     required this.board,
+    this.isHardcoreMode = false,
     this.generatorVersion = 1,
   });
 }
