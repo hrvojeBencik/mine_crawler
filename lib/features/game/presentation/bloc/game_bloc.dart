@@ -471,18 +471,79 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         hp: newPlayer.hp,
         score: newPlayer.score,
       );
+      // Suppress biome-cleared popup for Zone 0 and Zone 1 (both are Grasslands) per D-06
+      final shouldShowBiomeCleared = oldZone > 1;
       // Show biome-cleared celebration for the zone the player just left,
       // then after a delay show the zone transition for the new zone.
       newState = newState.copyWith(
-        showBiomeCleared: true,
-        clearedBiomeZone: oldZone,
+        showBiomeCleared: shouldShowBiomeCleared,
+        clearedBiomeZone: shouldShowBiomeCleared ? oldZone : 0,
         showZoneTransition: true,
         transitionZone: newZone,
       );
-      _biomeClearedTimer?.cancel();
-      _biomeClearedTimer = Timer(const Duration(milliseconds: 1800), () {
-        if (!isClosed) add(const DismissBiomeCleared());
-      });
+      if (shouldShowBiomeCleared) {
+        // Compute biome stats from current board state
+        int biomeCells = 0;
+        int biomeMines = 0;
+        final board = newState.board;
+        if (board != null) {
+          for (final chunk in board.chunks.values) {
+            for (final row in chunk.cells) {
+              for (final cell in row) {
+                if (cell.biomeZone == oldZone) {
+                  if (cell.state == CellState.revealed) biomeCells++;
+                  if (cell.state == CellState.detonated) biomeMines++;
+                }
+              }
+            }
+          }
+        }
+        // Compute time in biome (elapsed seconds since run start — approximation)
+        final biomeTimeSeconds = newState.runStartTime != null
+            ? DateTime.now().difference(newState.runStartTime!).inSeconds
+            : 0;
+
+        newState = newState.copyWith(
+          clearedBiomeCells: biomeCells,
+          clearedBiomeMines: biomeMines,
+          clearedBiomeTimeSeconds: biomeTimeSeconds,
+        );
+
+        // ── Phase 3: Biome-clear exploration achievements ──
+        // Per-biome clear achievements
+        switch (oldZone) {
+          case 2:
+            _achievementsSource.updateProgress('clear_dustlands', 1);
+          case 3:
+            _achievementsSource.updateProgress('clear_crystal_caves', 1);
+          case 4:
+            _achievementsSource.updateProgress('clear_magma_fields', 1);
+          case 5:
+            _achievementsSource.updateProgress('clear_the_abyss', 1);
+        }
+        // Cumulative biome clear counter (use current achievement progress + 1)
+        final allAchs = _achievementsSource.getAchievements();
+        final clear5 = allAchs.firstWhere(
+          (a) => a.id == 'clear_5_biomes',
+          orElse: () => allAchs.first,
+        );
+        final nextCount = clear5.progress + 1;
+        _achievementsSource.updateProgress('clear_5_biomes', nextCount);
+        _achievementsSource.updateProgress('clear_10_biomes', nextCount);
+
+        // ── Phase 3: Hidden — fast Zone 2 achievement ──
+        if (newZone >= 2 && newState.runStartTime != null) {
+          final elapsed = DateTime.now().difference(newState.runStartTime!);
+          if (elapsed.inMinutes < 2) {
+            _achievementsSource.updateProgress('secret_fast_zone2', 1);
+          }
+        }
+
+        _biomeClearedTimer?.cancel();
+        _biomeClearedTimer = Timer(const Duration(milliseconds: 1800), () {
+          if (!isClosed) add(const DismissBiomeCleared());
+        });
+      }
       _zoneTransitionTimer?.cancel();
       _zoneTransitionTimer = Timer(const Duration(milliseconds: 4000), () {
         if (!isClosed) add(const DismissZoneTransition());

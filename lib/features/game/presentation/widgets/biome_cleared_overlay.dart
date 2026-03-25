@@ -5,8 +5,17 @@ import '../../domain/entities/biome_config.dart';
 
 class BiomeClearedOverlay extends StatefulWidget {
   final int zone;
+  final int cellsCleared;
+  final int minesFound;
+  final int timeSeconds;
 
-  const BiomeClearedOverlay({super.key, required this.zone});
+  const BiomeClearedOverlay({
+    super.key,
+    required this.zone,
+    this.cellsCleared = 0,
+    this.minesFound = 0,
+    this.timeSeconds = 0,
+  });
 
   @override
   State<BiomeClearedOverlay> createState() => _BiomeClearedOverlayState();
@@ -14,6 +23,24 @@ class BiomeClearedOverlay extends StatefulWidget {
 
 class _BiomeClearedOverlayState extends State<BiomeClearedOverlay>
     with TickerProviderStateMixin {
+  static const _flavorText = <int, String>{
+    2: 'The Dustlands yield to your persistence.',
+    3: 'The crystals no longer hold their secrets.',
+    4: 'You walked through fire and came out whole.',
+    5: 'The darkness blinked first.',
+    6: 'Few reach this depth. Fewer leave it behind.',
+  };
+
+  static String _getFlavorText(int zone) {
+    return _flavorText[zone] ?? 'Biome $zone cleared. The map expands.';
+  }
+
+  static String _formatTime(int totalSeconds) {
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '${minutes}m ${seconds}s';
+  }
+
   late AnimationController _mainController;
   late AnimationController _particleController;
   late Animation<double> _fadeIn;
@@ -236,6 +263,44 @@ class _BiomeClearedOverlayState extends State<BiomeClearedOverlay>
                                 ],
                               ),
                             ),
+                            // ── Phase 3: Flavor text ──
+                            const SizedBox(height: 8),
+                            Text(
+                              _getFlavorText(widget.zone),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                            // ── Phase 3: Stats row ──
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment:
+                                  MainAxisAlignment.spaceEvenly,
+                              children: [
+                                _StatChip(
+                                  icon: Icons.grid_view_rounded,
+                                  value: '${widget.cellsCleared}',
+                                  label: 'Cells',
+                                  color: biome.primaryColor,
+                                ),
+                                _StatChip(
+                                  icon: Icons.dangerous_rounded,
+                                  value: '${widget.minesFound}',
+                                  label: 'Mines',
+                                  color: biome.primaryColor,
+                                ),
+                                _StatChip(
+                                  icon: Icons.timer_rounded,
+                                  value: _formatTime(widget.timeSeconds),
+                                  label: 'Time',
+                                  color: biome.primaryColor,
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
@@ -247,6 +312,47 @@ class _BiomeClearedOverlayState extends State<BiomeClearedOverlay>
           ),
         );
       },
+    );
+  }
+}
+
+class _StatChip extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color color;
+
+  const _StatChip({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color.withValues(alpha: 0.8)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.5),
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+      ],
     );
   }
 }

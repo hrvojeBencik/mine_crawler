@@ -275,6 +275,9 @@ class _GamePageBodyState extends State<_GamePageBody>
                           Positioned.fill(
                             child: BiomeClearedOverlay(
                               zone: state.clearedBiomeZone,
+                              cellsCleared: state.clearedBiomeCells,
+                              minesFound: state.clearedBiomeMines,
+                              timeSeconds: state.clearedBiomeTimeSeconds,
                             ),
                           ),
 
