@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
 status: Phase complete — ready for verification
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-03-25T21:23:56.869Z"
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-03-25T21:40:48.539Z"
 progress:
   total_phases: 3
   completed_phases: 3
-  total_plans: 7
-  completed_plans: 7
+  total_plans: 8
+  completed_plans: 8
 ---
 
 # Project State
@@ -53,6 +53,7 @@ Plan: 3 of 3
 | Phase 03 P02 | 194 | 2 tasks | 4 files |
 | Phase 03 P01 | 15 | 2 tasks | 5 files |
 | Phase 03 P03 | 4 | 2 tasks | 3 files |
+| Phase 03 P04 | 185 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,8 @@ Recent decisions affecting current work:
 - [Phase 03-01]: GameSaveState isHardcoreMode defaults to false for backward-compatible save migration
 - [Phase 03]: Zone suppression guard in _emitSafeReveal uses oldZone > 1 before both overlay emission and _biomeClearedTimer setup — both must be conditional on shouldShowBiomeCleared
 - [Phase 03]: cumulative clear_5_biomes / clear_10_biomes counters use achievement own stored progress to increment — avoids new GameState field
+- [Phase 03]: Achievement total is 58 (not 57) — plan math error: 7+12+10+5+8+8+8=58; approximately 57 criterion satisfied
+- [Phase 03]: complete_10_runs uses stats.totalRunsPlayed (existing cumulative counter) as trigger source in GameBloc
 
 ### Pending Todos
 
@@ -92,6 +95,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-25T21:23:56.866Z
-Stopped at: Completed 03-03-PLAN.md
+Last session: 2026-03-25T21:40:48.536Z
+Stopped at: Completed 03-04-PLAN.md
 Resume file: None

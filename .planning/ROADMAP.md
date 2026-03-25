@@ -60,7 +60,7 @@ Plans:
 - [x] 03-01-PLAN.md — Fix GameState Freezed schema gap + 5-cell distance enforcement (BUG-03)
 - [x] 03-02-PLAN.md — Achievement expansion to ~57 entries + category TabBar UI (ACH-01, ACH-03)
 - [x] 03-03-PLAN.md — Biome popup flavor text/stats + achievement trigger wiring (ACH-02, ACH-01)
-- [ ] 03-04-PLAN.md — Gap closure: add 13 missing achievement definitions to reach ~57 target (ACH-01)
+- [x] 03-04-PLAN.md — Gap closure: add 13 missing achievement definitions to reach ~57 target (ACH-01)
 
 ## Progress
 
