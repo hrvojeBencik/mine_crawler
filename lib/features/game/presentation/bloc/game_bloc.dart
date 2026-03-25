@@ -376,7 +376,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (!GameEngine.isInBounds(state.board!, event.row, event.col)) return;
 
     // Prevent revealing cells far from explored area (infinite mode only)
-    if (!_isCellReachable(event.row, event.col)) return;
+    if (!_isCellReachable(event.row, event.col)) {
+      emit(state.copyWith(pendingToast: 'Too far \u2014 expand from nearby cells'));
+      return;
+    }
 
     final (
       newBoard,
@@ -1051,10 +1054,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       return distance <= 5;
     }
 
-    // Cell must be adjacent (within 2 cells) to at least one revealed cell.
-    // Check the 5x5 neighborhood for any revealed/flagged/detonated cell.
-    for (int dr = -2; dr <= 2; dr++) {
-      for (int dc = -2; dc <= 2; dc++) {
+    // Cell must be within 5 cells (Chebyshev) of at least one revealed cell.
+    // Check the 11x11 neighborhood (Chebyshev distance 5) for any revealed/flagged/detonated cell.
+    for (int dr = -5; dr <= 5; dr++) {
+      for (int dc = -5; dc <= 5; dc++) {
         if (dr == 0 && dc == 0) continue;
         final nr = row + dr;
         final nc = col + dc;
