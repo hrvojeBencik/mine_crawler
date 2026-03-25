@@ -669,21 +669,6 @@ class _BoardPainter extends CustomPainter {
         final rect = Rect.fromLTWH(x, y, cellSize, cellSize);
         final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(4));
 
-        // Use neutral biome for finite classic boards, otherwise zone-based
-        final BiomeConfig biome;
-        if (isFinite) {
-          biome = BiomeConfig.classic;
-        } else {
-          final distance = GameEngine.cellDistanceToSpawn(
-            row,
-            col,
-            spawnRow,
-            spawnCol,
-          );
-          final zone = GameEngine.getZoneForDistance(distance);
-          biome = BiomeConfig.forZone(zone);
-        }
-
         // Compute chunk key without string allocation in the hot path
         final chunkX = row >= 0 ? row ~/ cs : (row - cs + 1) ~/ cs;
         final chunkY = col >= 0 ? col ~/ cs : (col - cs + 1) ~/ cs;
@@ -694,6 +679,12 @@ class _BoardPainter extends CustomPainter {
           final localR = ((row % cs) + cs) % cs;
           final localC = ((col % cs) + cs) % cs;
           final cell = chunk.cells[localR][localC];
+
+          // Use neutral biome for finite classic boards, otherwise use per-cell
+          // smoothed zone from cell.biomeZone for organic biome boundaries
+          final BiomeConfig biome = isFinite
+              ? BiomeConfig.classic
+              : BiomeConfig.forZone(cell.biomeZone);
 
           _drawCell(canvas, cell, biome, rect, rrect, paint, numberPainters,
               unrevealedHighlightShader, revealedShadowTopShader,
@@ -711,8 +702,22 @@ class _BoardPainter extends CustomPainter {
           }
         } else {
           // Unloaded chunk - draw fog placeholder with subtle pulse
+          // Fall back to raw distance formula when cell data is not available
+          final BiomeConfig fallbackBiome;
+          if (isFinite) {
+            fallbackBiome = BiomeConfig.classic;
+          } else {
+            final distance = GameEngine.cellDistanceToSpawn(
+              row,
+              col,
+              spawnRow,
+              spawnCol,
+            );
+            final zone = GameEngine.getZoneForDistance(distance);
+            fallbackBiome = BiomeConfig.forZone(zone);
+          }
           final fogAlpha = 0.15 + 0.05 * sin(shimmerPhase * 2 * pi + col * 0.3);
-          paint.color = _cellColor(biome).withValues(alpha: fogAlpha);
+          paint.color = _cellColor(fallbackBiome).withValues(alpha: fogAlpha);
           canvas.drawRRect(rrect, paint);
         }
       }

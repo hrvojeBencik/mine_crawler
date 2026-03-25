@@ -99,6 +99,13 @@ class GameEngine {
       }
     }
 
+    // Phase 2.5: CA zone smoothing for organic biome boundaries (D-01, D-05)
+    // Smoothing affects visual zone assignment only — mine placement is unchanged (D-02)
+    final rawZoneMap = _buildZoneMap(chunkX, chunkY, spawnRow, spawnCol);
+    final smoothedZoneMap = _smoothZoneMap(
+      rawZoneMap, chunkX, chunkY, seed, spawnRow, spawnCol,
+    );
+
     // Use a separate RNG for loot/hot placement to keep it deterministic
     // (must match the original RNG sequence after mine+cluster placement)
     final chunkSeed = seed + chunkX * 73856093 + chunkY * 19349663;
@@ -152,9 +159,13 @@ class GameEngine {
         final globalRow = chunkX * chunkSize + r;
         final globalCol = chunkY * chunkSize + c;
 
+        // Use smoothed zone for per-cell biome (visual + loot rates)
+        final cellZone = smoothedZoneMap[r][c];
+        final cellBiome = BiomeConfig.forZone(cellZone);
+
         LootType? loot;
         if (!mines[r][c]) {
-          for (final entry in biome.lootSpawnRates.entries) {
+          for (final entry in cellBiome.lootSpawnRates.entries) {
             if (lootRng.nextDouble() < entry.value) {
               loot = entry.key;
               break;
@@ -163,8 +174,8 @@ class GameEngine {
         }
 
         bool isHot = false;
-        if (!mines[r][c] && biome.hotCellChance > 0) {
-          isHot = lootRng.nextDouble() < biome.hotCellChance;
+        if (!mines[r][c] && cellBiome.hotCellChance > 0) {
+          isHot = lootRng.nextDouble() < cellBiome.hotCellChance;
         }
 
         return Cell(
@@ -176,6 +187,7 @@ class GameEngine {
           loot: loot,
           hasShimmer: false,
           isHot: isHot,
+          biomeZone: cellZone,
         );
       });
     });
@@ -255,6 +267,76 @@ class GameEngine {
     }
 
     return (mines, shadowMines, biome, zone);
+  }
+
+  /// Build a per-cell zone map for a chunk (chunkSize x chunkSize grid of zone ints).
+  static List<List<int>> _buildZoneMap(
+    int chunkX, int chunkY, int spawnRow, int spawnCol,
+  ) {
+    return List.generate(chunkSize, (r) {
+      return List.generate(chunkSize, (c) {
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+        return getZoneForDistance(
+          cellDistanceToSpawn(globalRow, globalCol, spawnRow, spawnCol),
+        );
+      });
+    });
+  }
+
+  /// Apply cellular automata majority-rule smoothing to zone boundaries.
+  /// Uses Moore neighborhood (8 neighbors + self = 9 cells). A cell takes
+  /// the most common zone in its neighborhood; ties keep current zone.
+  /// Out-of-chunk neighbors use raw getZoneForDistance (no cross-chunk dependency).
+  static List<List<int>> _smoothZoneMap(
+    List<List<int>> zoneMap,
+    int chunkX,
+    int chunkY,
+    int seed,
+    int spawnRow,
+    int spawnCol, {
+    int passes = 1,
+  }) {
+    var current = zoneMap;
+    for (int pass = 0; pass < passes; pass++) {
+      final next = List.generate(
+        chunkSize,
+        (r) => List.generate(chunkSize, (c) {
+          final counts = <int, int>{};
+          for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+              final nr = r + dr;
+              final nc = c + dc;
+              int z;
+              if (nr >= 0 && nr < chunkSize && nc >= 0 && nc < chunkSize) {
+                z = current[nr][nc];
+              } else {
+                // Out-of-chunk: use raw zone formula (no cross-chunk dependency)
+                final globalRow = chunkX * chunkSize + nr;
+                final globalCol = chunkY * chunkSize + nc;
+                z = getZoneForDistance(
+                  cellDistanceToSpawn(globalRow, globalCol, spawnRow, spawnCol),
+                );
+              }
+              counts[z] = (counts[z] ?? 0) + 1;
+            }
+          }
+          // Majority vote; ties keep current zone (stable)
+          final currentZone = current[r][c];
+          int bestZone = currentZone;
+          int bestCount = 0;
+          for (final entry in counts.entries) {
+            if (entry.value > bestCount) {
+              bestCount = entry.value;
+              bestZone = entry.key;
+            }
+          }
+          return bestZone;
+        }),
+      );
+      current = next;
+    }
+    return current;
   }
 
   /// Check if a global position has a mine by generating its chunk's mine map.

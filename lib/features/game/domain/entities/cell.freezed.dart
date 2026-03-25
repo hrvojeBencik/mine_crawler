@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Cell {
 
- int get row; int get col; CellState get state; bool get hasMine; int get adjacentMines; LootType? get loot; bool get hasShimmer; bool get isDimmed; bool get isHot; int get hotTimer; bool get isShadowMine;
+ int get row; int get col; CellState get state; bool get hasMine; int get adjacentMines; LootType? get loot; bool get hasShimmer; bool get isDimmed; bool get isHot; int get hotTimer; bool get isShadowMine; int get biomeZone;
 /// Create a copy of Cell
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +25,16 @@ $CellCopyWith<Cell> get copyWith => _$CellCopyWithImpl<Cell>(this as Cell, _$ide
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Cell&&(identical(other.row, row) || other.row == row)&&(identical(other.col, col) || other.col == col)&&(identical(other.state, state) || other.state == state)&&(identical(other.hasMine, hasMine) || other.hasMine == hasMine)&&(identical(other.adjacentMines, adjacentMines) || other.adjacentMines == adjacentMines)&&(identical(other.loot, loot) || other.loot == loot)&&(identical(other.hasShimmer, hasShimmer) || other.hasShimmer == hasShimmer)&&(identical(other.isDimmed, isDimmed) || other.isDimmed == isDimmed)&&(identical(other.isHot, isHot) || other.isHot == isHot)&&(identical(other.hotTimer, hotTimer) || other.hotTimer == hotTimer)&&(identical(other.isShadowMine, isShadowMine) || other.isShadowMine == isShadowMine));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Cell&&(identical(other.row, row) || other.row == row)&&(identical(other.col, col) || other.col == col)&&(identical(other.state, state) || other.state == state)&&(identical(other.hasMine, hasMine) || other.hasMine == hasMine)&&(identical(other.adjacentMines, adjacentMines) || other.adjacentMines == adjacentMines)&&(identical(other.loot, loot) || other.loot == loot)&&(identical(other.hasShimmer, hasShimmer) || other.hasShimmer == hasShimmer)&&(identical(other.isDimmed, isDimmed) || other.isDimmed == isDimmed)&&(identical(other.isHot, isHot) || other.isHot == isHot)&&(identical(other.hotTimer, hotTimer) || other.hotTimer == hotTimer)&&(identical(other.isShadowMine, isShadowMine) || other.isShadowMine == isShadowMine)&&(identical(other.biomeZone, biomeZone) || other.biomeZone == biomeZone));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,row,col,state,hasMine,adjacentMines,loot,hasShimmer,isDimmed,isHot,hotTimer,isShadowMine);
+int get hashCode => Object.hash(runtimeType,row,col,state,hasMine,adjacentMines,loot,hasShimmer,isDimmed,isHot,hotTimer,isShadowMine,biomeZone);
 
 @override
 String toString() {
-  return 'Cell(row: $row, col: $col, state: $state, hasMine: $hasMine, adjacentMines: $adjacentMines, loot: $loot, hasShimmer: $hasShimmer, isDimmed: $isDimmed, isHot: $isHot, hotTimer: $hotTimer, isShadowMine: $isShadowMine)';
+  return 'Cell(row: $row, col: $col, state: $state, hasMine: $hasMine, adjacentMines: $adjacentMines, loot: $loot, hasShimmer: $hasShimmer, isDimmed: $isDimmed, isHot: $isHot, hotTimer: $hotTimer, isShadowMine: $isShadowMine, biomeZone: $biomeZone)';
 }
 
 
@@ -45,7 +45,7 @@ abstract mixin class $CellCopyWith<$Res>  {
   factory $CellCopyWith(Cell value, $Res Function(Cell) _then) = _$CellCopyWithImpl;
 @useResult
 $Res call({
- int row, int col, CellState state, bool hasMine, int adjacentMines, LootType? loot, bool hasShimmer, bool isDimmed, bool isHot, int hotTimer, bool isShadowMine
+ int row, int col, CellState state, bool hasMine, int adjacentMines, LootType? loot, bool hasShimmer, bool isDimmed, bool isHot, int hotTimer, bool isShadowMine, int biomeZone
 });
 
 
@@ -62,7 +62,7 @@ class _$CellCopyWithImpl<$Res>
 
 /// Create a copy of Cell
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? row = null,Object? col = null,Object? state = null,Object? hasMine = null,Object? adjacentMines = null,Object? loot = freezed,Object? hasShimmer = null,Object? isDimmed = null,Object? isHot = null,Object? hotTimer = null,Object? isShadowMine = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? row = null,Object? col = null,Object? state = null,Object? hasMine = null,Object? adjacentMines = null,Object? loot = freezed,Object? hasShimmer = null,Object? isDimmed = null,Object? isHot = null,Object? hotTimer = null,Object? isShadowMine = null,Object? biomeZone = null,}) {
   return _then(_self.copyWith(
 row: null == row ? _self.row : row // ignore: cast_nullable_to_non_nullable
 as int,col: null == col ? _self.col : col // ignore: cast_nullable_to_non_nullable
@@ -75,7 +75,8 @@ as bool,isDimmed: null == isDimmed ? _self.isDimmed : isDimmed // ignore: cast_n
 as bool,isHot: null == isHot ? _self.isHot : isHot // ignore: cast_nullable_to_non_nullable
 as bool,hotTimer: null == hotTimer ? _self.hotTimer : hotTimer // ignore: cast_nullable_to_non_nullable
 as int,isShadowMine: null == isShadowMine ? _self.isShadowMine : isShadowMine // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,biomeZone: null == biomeZone ? _self.biomeZone : biomeZone // ignore: cast_nullable_to_non_nullable
+as int,
   ));
 }
 
@@ -160,10 +161,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int row,  int col,  CellState state,  bool hasMine,  int adjacentMines,  LootType? loot,  bool hasShimmer,  bool isDimmed,  bool isHot,  int hotTimer,  bool isShadowMine)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int row,  int col,  CellState state,  bool hasMine,  int adjacentMines,  LootType? loot,  bool hasShimmer,  bool isDimmed,  bool isHot,  int hotTimer,  bool isShadowMine,  int biomeZone)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Cell() when $default != null:
-return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMines,_that.loot,_that.hasShimmer,_that.isDimmed,_that.isHot,_that.hotTimer,_that.isShadowMine);case _:
+return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMines,_that.loot,_that.hasShimmer,_that.isDimmed,_that.isHot,_that.hotTimer,_that.isShadowMine,_that.biomeZone);case _:
   return orElse();
 
 }
@@ -181,10 +182,10 @@ return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMine
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int row,  int col,  CellState state,  bool hasMine,  int adjacentMines,  LootType? loot,  bool hasShimmer,  bool isDimmed,  bool isHot,  int hotTimer,  bool isShadowMine)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int row,  int col,  CellState state,  bool hasMine,  int adjacentMines,  LootType? loot,  bool hasShimmer,  bool isDimmed,  bool isHot,  int hotTimer,  bool isShadowMine,  int biomeZone)  $default,) {final _that = this;
 switch (_that) {
 case _Cell():
-return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMines,_that.loot,_that.hasShimmer,_that.isDimmed,_that.isHot,_that.hotTimer,_that.isShadowMine);case _:
+return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMines,_that.loot,_that.hasShimmer,_that.isDimmed,_that.isHot,_that.hotTimer,_that.isShadowMine,_that.biomeZone);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -201,10 +202,10 @@ return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMine
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int row,  int col,  CellState state,  bool hasMine,  int adjacentMines,  LootType? loot,  bool hasShimmer,  bool isDimmed,  bool isHot,  int hotTimer,  bool isShadowMine)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int row,  int col,  CellState state,  bool hasMine,  int adjacentMines,  LootType? loot,  bool hasShimmer,  bool isDimmed,  bool isHot,  int hotTimer,  bool isShadowMine,  int biomeZone)?  $default,) {final _that = this;
 switch (_that) {
 case _Cell() when $default != null:
-return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMines,_that.loot,_that.hasShimmer,_that.isDimmed,_that.isHot,_that.hotTimer,_that.isShadowMine);case _:
+return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMines,_that.loot,_that.hasShimmer,_that.isDimmed,_that.isHot,_that.hotTimer,_that.isShadowMine,_that.biomeZone);case _:
   return null;
 
 }
@@ -216,7 +217,7 @@ return $default(_that.row,_that.col,_that.state,_that.hasMine,_that.adjacentMine
 
 
 class _Cell implements Cell {
-  const _Cell({required this.row, required this.col, this.state = CellState.unrevealed, this.hasMine = false, this.adjacentMines = 0, this.loot, this.hasShimmer = false, this.isDimmed = false, this.isHot = false, this.hotTimer = 0, this.isShadowMine = false});
+  const _Cell({required this.row, required this.col, this.state = CellState.unrevealed, this.hasMine = false, this.adjacentMines = 0, this.loot, this.hasShimmer = false, this.isDimmed = false, this.isHot = false, this.hotTimer = 0, this.isShadowMine = false, this.biomeZone = 0});
   
 
 @override final  int row;
@@ -230,6 +231,7 @@ class _Cell implements Cell {
 @override@JsonKey() final  bool isHot;
 @override@JsonKey() final  int hotTimer;
 @override@JsonKey() final  bool isShadowMine;
+@override@JsonKey() final  int biomeZone;
 
 /// Create a copy of Cell
 /// with the given fields replaced by the non-null parameter values.
@@ -241,16 +243,16 @@ _$CellCopyWith<_Cell> get copyWith => __$CellCopyWithImpl<_Cell>(this, _$identit
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Cell&&(identical(other.row, row) || other.row == row)&&(identical(other.col, col) || other.col == col)&&(identical(other.state, state) || other.state == state)&&(identical(other.hasMine, hasMine) || other.hasMine == hasMine)&&(identical(other.adjacentMines, adjacentMines) || other.adjacentMines == adjacentMines)&&(identical(other.loot, loot) || other.loot == loot)&&(identical(other.hasShimmer, hasShimmer) || other.hasShimmer == hasShimmer)&&(identical(other.isDimmed, isDimmed) || other.isDimmed == isDimmed)&&(identical(other.isHot, isHot) || other.isHot == isHot)&&(identical(other.hotTimer, hotTimer) || other.hotTimer == hotTimer)&&(identical(other.isShadowMine, isShadowMine) || other.isShadowMine == isShadowMine));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Cell&&(identical(other.row, row) || other.row == row)&&(identical(other.col, col) || other.col == col)&&(identical(other.state, state) || other.state == state)&&(identical(other.hasMine, hasMine) || other.hasMine == hasMine)&&(identical(other.adjacentMines, adjacentMines) || other.adjacentMines == adjacentMines)&&(identical(other.loot, loot) || other.loot == loot)&&(identical(other.hasShimmer, hasShimmer) || other.hasShimmer == hasShimmer)&&(identical(other.isDimmed, isDimmed) || other.isDimmed == isDimmed)&&(identical(other.isHot, isHot) || other.isHot == isHot)&&(identical(other.hotTimer, hotTimer) || other.hotTimer == hotTimer)&&(identical(other.isShadowMine, isShadowMine) || other.isShadowMine == isShadowMine)&&(identical(other.biomeZone, biomeZone) || other.biomeZone == biomeZone));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,row,col,state,hasMine,adjacentMines,loot,hasShimmer,isDimmed,isHot,hotTimer,isShadowMine);
+int get hashCode => Object.hash(runtimeType,row,col,state,hasMine,adjacentMines,loot,hasShimmer,isDimmed,isHot,hotTimer,isShadowMine,biomeZone);
 
 @override
 String toString() {
-  return 'Cell(row: $row, col: $col, state: $state, hasMine: $hasMine, adjacentMines: $adjacentMines, loot: $loot, hasShimmer: $hasShimmer, isDimmed: $isDimmed, isHot: $isHot, hotTimer: $hotTimer, isShadowMine: $isShadowMine)';
+  return 'Cell(row: $row, col: $col, state: $state, hasMine: $hasMine, adjacentMines: $adjacentMines, loot: $loot, hasShimmer: $hasShimmer, isDimmed: $isDimmed, isHot: $isHot, hotTimer: $hotTimer, isShadowMine: $isShadowMine, biomeZone: $biomeZone)';
 }
 
 
@@ -261,7 +263,7 @@ abstract mixin class _$CellCopyWith<$Res> implements $CellCopyWith<$Res> {
   factory _$CellCopyWith(_Cell value, $Res Function(_Cell) _then) = __$CellCopyWithImpl;
 @override @useResult
 $Res call({
- int row, int col, CellState state, bool hasMine, int adjacentMines, LootType? loot, bool hasShimmer, bool isDimmed, bool isHot, int hotTimer, bool isShadowMine
+ int row, int col, CellState state, bool hasMine, int adjacentMines, LootType? loot, bool hasShimmer, bool isDimmed, bool isHot, int hotTimer, bool isShadowMine, int biomeZone
 });
 
 
@@ -278,7 +280,7 @@ class __$CellCopyWithImpl<$Res>
 
 /// Create a copy of Cell
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? row = null,Object? col = null,Object? state = null,Object? hasMine = null,Object? adjacentMines = null,Object? loot = freezed,Object? hasShimmer = null,Object? isDimmed = null,Object? isHot = null,Object? hotTimer = null,Object? isShadowMine = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? row = null,Object? col = null,Object? state = null,Object? hasMine = null,Object? adjacentMines = null,Object? loot = freezed,Object? hasShimmer = null,Object? isDimmed = null,Object? isHot = null,Object? hotTimer = null,Object? isShadowMine = null,Object? biomeZone = null,}) {
   return _then(_Cell(
 row: null == row ? _self.row : row // ignore: cast_nullable_to_non_nullable
 as int,col: null == col ? _self.col : col // ignore: cast_nullable_to_non_nullable
@@ -291,7 +293,8 @@ as bool,isDimmed: null == isDimmed ? _self.isDimmed : isDimmed // ignore: cast_n
 as bool,isHot: null == isHot ? _self.isHot : isHot // ignore: cast_nullable_to_non_nullable
 as bool,hotTimer: null == hotTimer ? _self.hotTimer : hotTimer // ignore: cast_nullable_to_non_nullable
 as int,isShadowMine: null == isShadowMine ? _self.isShadowMine : isShadowMine // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,biomeZone: null == biomeZone ? _self.biomeZone : biomeZone // ignore: cast_nullable_to_non_nullable
+as int,
   ));
 }
 
