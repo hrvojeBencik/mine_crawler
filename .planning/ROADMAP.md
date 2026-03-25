@@ -43,7 +43,7 @@ Plans:
   3. Daily challenge seeds remain deterministic: the same seed produces the same mine placement as before (smoothing is a post-pass only)
 **Plans**: 1 plan
 Plans:
-- [ ] 02-01-PLAN.md — CA zone smoothing + generatorVersion save guard (VIS-03)
+- [x] 02-01-PLAN.md — CA zone smoothing + generatorVersion save guard (VIS-03)
 
 ### Phase 3: Achievement Expansion & Exploration Polish
 **Goal**: Players have a much richer achievement set to pursue, celebrate biome clears with flavor text, and feel the natural frontier constraint of expanding outward from grasslands

@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
-status: Ready to plan
-stopped_at: Phase 2 context gathered
-last_updated: "2026-03-25T19:48:16.192Z"
+status: Phase complete — ready for verification
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-03-25T20:13:51.260Z"
 progress:
   total_phases: 3
-  completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
+  completed_phases: 2
+  total_plans: 4
+  completed_plans: 4
 ---
 
 # Project State
@@ -19,12 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-24)
 
 **Core value:** The exploration loop — revealing cells, expanding into new biomes, and progressing through the map — must feel satisfying, visually polished, and bug-free.
-**Current focus:** Phase 01 — bug-fixes-visual-correctness
+**Current focus:** Phase 02 — organic-chunk-generation
 
 ## Current Position
 
-Phase: 2
-Plan: Not started
+Phase: 02 (organic-chunk-generation) — EXECUTING
+Plan: 1 of 1
 
 ## Performance Metrics
 
@@ -49,6 +49,7 @@ Plan: Not started
 | Phase 01 P02 | 171 | 2 tasks | 6 files |
 | Phase 01-bug-fixes-visual-correctness P01 | 197 | 2 tasks | 4 files |
 | Phase 01-bug-fixes-visual-correctness P03 | 10 | 2 tasks | 4 files |
+| Phase 02 P01 | 25 | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -66,6 +67,8 @@ Recent decisions affecting current work:
 - [Phase 01-bug-fixes-visual-correctness]: Bidirectional color enforcement required for medium-luminance backgrounds in WCAG contrast utility
 - [Phase 01-bug-fixes-visual-correctness]: Use List<String> not Set<String> for flaggedMinePositions — Freezed and Hive require List for default values and serialization
 - [Phase 01-bug-fixes-visual-correctness]: Only correctFlags challenge type needed exploit fix — revealCells/reachScore/achieveStreak/reachZone are structurally safe per D-05 audit
+- [Phase 02]: CA smoothing is a post-pass only; mine placement RNG salts are never touched
+- [Phase 02]: pendingToast added to GameState as String? to carry version mismatch message
 
 ### Pending Todos
 
@@ -79,6 +82,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-25T19:48:16.189Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-organic-chunk-generation/02-CONTEXT.md
+Last session: 2026-03-25T20:13:51.256Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None

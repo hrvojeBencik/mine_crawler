@@ -9,7 +9,7 @@
 
 - [x] **VIS-01**: All skin color palettes enforce WCAG AA 3:1 minimum contrast ratio between cell states
 - [x] **VIS-02**: Magneted cells in red zone have sufficient contrast to be clearly visible
-- [ ] **VIS-03**: Chunk generation uses cellular automata smoothing for organic, natural-looking edges instead of squared shapes
+- [x] **VIS-03**: Chunk generation uses cellular automata smoothing for organic, natural-looking edges instead of squared shapes
 
 ### Bug Fixes
 
@@ -60,7 +60,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | VIS-02 | Phase 1 | Complete |
 | BUG-01 | Phase 1 | Complete |
 | BUG-02 | Phase 1 | Complete |
-| VIS-03 | Phase 2 | Pending |
+| VIS-03 | Phase 2 | Complete |
 | ACH-01 | Phase 3 | Pending |
 | ACH-02 | Phase 3 | Pending |
 | ACH-03 | Phase 3 | Pending |
