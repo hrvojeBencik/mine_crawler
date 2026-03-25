@@ -3,7 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'achievement.freezed.dart';
 part 'achievement.g.dart';
 
-enum AchievementCategory { progression, skill, collection, streak }
+enum AchievementCategory { progression, skill, collection, streak, exploration, challenge, hidden }
 
 @freezed
 abstract class Achievement with _$Achievement {
