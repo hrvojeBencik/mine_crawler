@@ -38,4 +38,7 @@ const _$AchievementCategoryEnumMap = {
   AchievementCategory.skill: 'skill',
   AchievementCategory.collection: 'collection',
   AchievementCategory.streak: 'streak',
+  AchievementCategory.exploration: 'exploration',
+  AchievementCategory.challenge: 'challenge',
+  AchievementCategory.hidden: 'hidden',
 };
