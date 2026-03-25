@@ -401,6 +401,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     );
 
     if (wasDetonation) {
+      // ── Phase 3: Hidden — first mine on very first tap ──
+      if (state.player.cellsRevealed == 0) {
+        _achievementsSource.updateProgress('secret_first_mine', 1);
+      }
+      // ── Phase 3: Hidden — streak of 50+ broken by a mine ──
+      if (state.player.streak >= 50) {
+        _achievementsSource.updateProgress('secret_streak_break', 1);
+      }
       _handleDetonation(newBoard, newPlayer, revealedCells, emit);
       return;
     }
@@ -553,6 +561,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (pickedLoot != null && !state.isVanillaMode) {
       _soundService.play(GameSound.lootPickup);
       newState = newState.copyWith(pendingLoot: pickedLoot);
+      // ── Phase 3: Hidden — hoarder (3+ power-ups in inventory simultaneously) ──
+      if (newPlayer.powerUps.length >= 3) {
+        _achievementsSource.updateProgress('secret_hoarder', 1);
+      }
     }
 
     // Check daily challenge completion
@@ -1290,6 +1302,16 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         );
         // Update notification body with latest streak count
         _notificationService.updateStreakText(streak);
+
+        // ── Phase 3: Daily completion achievement counters ──
+        final allAchs = _achievementsSource.getAchievements();
+        final daily10 = allAchs.firstWhere(
+          (a) => a.id == 'daily_10_completions',
+          orElse: () => allAchs.first,
+        );
+        final nextDailyCount = daily10.progress + 1;
+        _achievementsSource.updateProgress('daily_10_completions', nextDailyCount);
+        _achievementsSource.updateProgress('daily_30_completions', nextDailyCount);
       }
     }
 
@@ -1308,6 +1330,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           score: summary.finalScore,
           weeklyStreak: _weeklyChallengeSource.getCurrentStreak(),
         );
+
+        // ── Phase 3: Weekly completion achievement counter ──
+        final allAchs = _achievementsSource.getAchievements();
+        final weekly5 = allAchs.firstWhere(
+          (a) => a.id == 'weekly_5_completions',
+          orElse: () => allAchs.first,
+        );
+        _achievementsSource.updateProgress('weekly_5_completions', weekly5.progress + 1);
       }
     }
 
@@ -1425,6 +1455,100 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       final streak = _weeklyChallengeSource.getCurrentStreak().toDouble();
       _achievementsSource.updateProgress('weekly_3_week', streak);
       _achievementsSource.updateProgress('weekly_8_week', streak);
+    }
+
+    // ── Phase 3: Exploration triggers ──
+    if (summary.deepestZone >= 7) {
+      _achievementsSource.updateProgress('reach_zone_7', 1);
+    }
+
+    // ── Phase 3: Challenge triggers ──
+    if (summary.finalScore >= 5000 && summary.deepestZone <= 1) {
+      _achievementsSource.updateProgress('score_zone1_only', 1);
+    }
+    // no_powerups_zone3: reached zone 3 and player had no loot usage
+    // proxy: powerUps list length; if player reached zone 3, they had power-up
+    // items available but never used them (lootCollected tracks all pickups)
+    // We use lootCollected == 0 as best available proxy for no power-up usage
+    if (summary.deepestZone >= 3 && summary.lootCollected == 0) {
+      _achievementsSource.updateProgress('no_powerups_zone3', 1);
+    }
+    // flag_100_run: correctly flagged >= 100 mines in this run
+    if (state.player.correctFlags >= 100) {
+      _achievementsSource.updateProgress('flag_100_run', 1);
+    }
+
+    // ── Phase 3: Skill triggers ──
+    if (summary.finalScore >= 100000) {
+      _achievementsSource.updateProgress('score_100000', 1);
+    }
+    if (summary.deepestZone >= 4 && summary.minesHit == 0) {
+      _achievementsSource.updateProgress('no_damage_zone4', 1);
+    }
+    if (summary.longestStreak >= 200) {
+      _achievementsSource.updateProgress('streak_200', 1);
+    }
+    if (summary.minesHit >= 10 && summary.isCompleted) {
+      _achievementsSource.updateProgress('survive_10_mines', 1);
+    }
+    if (summary.isDailyChallenge && summary.isCompleted && summary.minesHit == 0) {
+      _achievementsSource.updateProgress('perfect_daily', 1);
+    }
+
+    // ── Phase 3: Collection triggers (cumulative — read from updated stats) ──
+    final updatedStats = _statsSource.getStats();
+    _achievementsSource.updateProgress(
+      'reveal_100000_cells',
+      updatedStats.totalCellsRevealed.toDouble(),
+    );
+    _achievementsSource.updateProgress(
+      'collect_500_loot',
+      updatedStats.totalLootCollected.toDouble(),
+    );
+    _achievementsSource.updateProgress(
+      'earn_50000_coins',
+      updatedStats.totalCoinsEarned.toDouble(),
+    );
+
+    // ── Phase 3: Hidden end-of-run triggers ──
+    // secret_no_flag: reached zone 3 without placing any flags
+    if (summary.deepestZone >= 3 && state.player.flagsPlaced == 0) {
+      _achievementsSource.updateProgress('secret_no_flag', 1);
+    }
+    // secret_lone_run: completed daily challenge without picking up any loot
+    if (summary.isDailyChallenge && summary.isCompleted && summary.lootCollected == 0) {
+      _achievementsSource.updateProgress('secret_lone_run', 1);
+    }
+    // secret_flag_no_mines: flagged 20+ cells where none were mines
+    // proxy: flagsPlaced >= 20 and correctFlags == 0
+    if (state.player.flagsPlaced >= 20 && state.player.correctFlags == 0) {
+      _achievementsSource.updateProgress('secret_flag_no_mines', 1);
+    }
+    // secret_comeback: completed run (survived all mines with hp at 1)
+    // proxy: minesHit > 0 and isCompleted and hp dropped very low (best we can do)
+    // We check if minesHit > 0 (shield would absorb, meaning player was close to death)
+    // Note: lowestHp field not available; use minesHit > 0 && isCompleted as approximation
+    if (summary.isCompleted && summary.minesHit > 0 && state.player.hp == 1) {
+      _achievementsSource.updateProgress('secret_comeback', 1);
+    }
+
+    // ── Phase 3: Grasslands thorough exploration ──
+    if (state.board != null) {
+      int zone1Total = 0;
+      int zone1Revealed = 0;
+      for (final chunk in state.board!.chunks.values) {
+        for (final row in chunk.cells) {
+          for (final cell in row) {
+            if (cell.biomeZone == 1) {
+              zone1Total++;
+              if (cell.state == CellState.revealed) zone1Revealed++;
+            }
+          }
+        }
+      }
+      if (zone1Total > 0 && zone1Revealed / zone1Total >= 0.8) {
+        _achievementsSource.updateProgress('explore_zone_1_thorough', 1);
+      }
     }
   }
 }
