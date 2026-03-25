@@ -31,10 +31,10 @@ The exploration loop — revealing cells, expanding into new biomes, and progres
 - ✓ Magnet boost visibility in red zone (cyan pulsing glow) — Phase 1
 - ✓ Boost combo error handling (PowerUpPhase state machine) — Phase 1
 - ✓ Daily challenge flag exploit fix + full challenge audit — Phase 1
+- ✓ Organic chunk generation (CA smoothing + generatorVersion save guard) — Phase 2
 
 ### Active
 
-- [ ] Improve chunk generation — smoother, more organic edges instead of squared/glitchy shapes
 - [ ] Enforce cell opening distance — max 5 cells from nearest opened cell, must expand outward from grasslands
 - [ ] Significant achievement expansion — creative new achievements beyond current set
 - [ ] Biome-cleared popup dialogs — show congratulatory dialog when player fully clears a biome
@@ -87,4 +87,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-24 after Phase 1 completion*
+*Last updated: 2026-03-25 after Phase 2 completion*
