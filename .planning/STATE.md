@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
-status: Ready to plan
-stopped_at: Phase 3 context gathered
-last_updated: "2026-03-25T20:32:22.438Z"
+status: Ready to execute
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-03-25T21:13:05.220Z"
 progress:
   total_phases: 3
   completed_phases: 2
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 7
+  completed_plans: 5
 ---
 
 # Project State
@@ -19,12 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-24)
 
 **Core value:** The exploration loop — revealing cells, expanding into new biomes, and progressing through the map — must feel satisfying, visually polished, and bug-free.
-**Current focus:** Phase 02 — organic-chunk-generation
+**Current focus:** Phase 03 — achievement-expansion-exploration-polish
 
 ## Current Position
 
-Phase: 3
-Plan: Not started
+Phase: 03 (achievement-expansion-exploration-polish) — EXECUTING
+Plan: 2 of 3
 
 ## Performance Metrics
 
@@ -50,6 +50,7 @@ Plan: Not started
 | Phase 01-bug-fixes-visual-correctness P01 | 197 | 2 tasks | 4 files |
 | Phase 01-bug-fixes-visual-correctness P03 | 10 | 2 tasks | 4 files |
 | Phase 02 P01 | 25 | 2 tasks | 8 files |
+| Phase 03 P02 | 194 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,8 @@ Recent decisions affecting current work:
 - [Phase 01-bug-fixes-visual-correctness]: Only correctFlags challenge type needed exploit fix — revealCells/reachScore/achieveStreak/reachZone are structurally safe per D-05 audit
 - [Phase 02]: CA smoothing is a post-pass only; mine placement RNG salts are never touched
 - [Phase 02]: pendingToast added to GameState as String? to carry version mismatch message
+- [Phase 03]: Manually updated achievement.g.dart enum map for 3 new AchievementCategory values — build_runner skips in worktree context
+- [Phase 03]: Achievement IDs are immutable keys — 30 new achievements appended to existing 14 (total 44); all new category IDs present
 
 ### Pending Todos
 
@@ -82,6 +85,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-25T20:32:22.435Z
-Stopped at: Phase 3 context gathered
-Resume file: .planning/phases/03-achievement-expansion-exploration-polish/03-CONTEXT.md
+Last session: 2026-03-25T21:13:05.217Z
+Stopped at: Completed 03-02-PLAN.md
+Resume file: None

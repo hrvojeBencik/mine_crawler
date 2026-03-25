@@ -19,9 +19,9 @@
 
 ### Achievements
 
-- [ ] **ACH-01**: Achievement system expanded from ~27 to ~57 achievements across 7 categories (exploration, combat, challenge, progression, collection, social, hidden/secret)
+- [x] **ACH-01**: Achievement system expanded from ~27 to ~57 achievements across 7 categories (exploration, combat, challenge, progression, collection, social, hidden/secret)
 - [ ] **ACH-02**: Biome-cleared popup dialog with per-biome flavor text and run stats when player fully clears a biome
-- [ ] **ACH-03**: Achievements page has category tabs/filters for browsing achievements by type
+- [x] **ACH-03**: Achievements page has category tabs/filters for browsing achievements by type
 
 ## v2 Requirements
 
@@ -61,9 +61,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BUG-01 | Phase 1 | Complete |
 | BUG-02 | Phase 1 | Complete |
 | VIS-03 | Phase 2 | Complete |
-| ACH-01 | Phase 3 | Pending |
+| ACH-01 | Phase 3 | Complete |
 | ACH-02 | Phase 3 | Pending |
-| ACH-03 | Phase 3 | Pending |
+| ACH-03 | Phase 3 | Complete |
 | BUG-03 | Phase 3 | Pending |
 
 **Coverage:**
