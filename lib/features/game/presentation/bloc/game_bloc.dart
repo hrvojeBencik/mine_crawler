@@ -210,6 +210,47 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       return;
     }
 
+    // Version mismatch guard (D-03): graceful end-run with partial score
+    if (save.generatorVersion != GameEngine.generatorVersion) {
+      _gameSaveSource.deleteSave();
+
+      // Create run summary from save data (cannot use _createRunSummary
+      // because state is still idle — no runStartTime, seed, etc.)
+      final duration = DateTime.now().difference(save.runStartTime);
+      final currentBest = _statsSource.getStats().highestScore;
+      final isNewBest = save.player.score > currentBest;
+      int totalCoins = save.player.coinsEarned;
+      totalCoins += save.player.score ~/ 20;
+      // No completion bonus — this is not a real completion
+
+      final summary = RunSummary(
+        finalScore: save.player.score,
+        cellsRevealed: save.player.cellsRevealed,
+        minesHit: save.player.minesHit,
+        longestStreak: save.player.longestStreak,
+        deepestZone: save.player.deepestZone,
+        lootCollected: save.player.lootCollected,
+        coinsEarned: totalCoins,
+        runDuration: duration,
+        timestamp: DateTime.now(),
+        seed: save.seed,
+        isNewBest: isNewBest,
+        isDailyChallenge: save.isDailyChallenge,
+        isCompleted: false,
+      );
+
+      _recordRunEnd(summary, save.player);
+
+      emit(
+        GameState(
+          status: GameStatus.runOver,
+          lastRunSummary: summary,
+          pendingToast: 'Map generation improved — your run has ended.',
+        ),
+      );
+      return;
+    }
+
     _soundService.playBiomeAmbient(save.player.deepestZone);
     _analyticsService.logRunResumed();
 

@@ -11,6 +11,12 @@ import '../entities/biome_config.dart';
 class GameEngine {
   static const int chunkSize = 8;
 
+  /// Current generator version. Increment when generation algorithm changes
+  /// would produce different chunk output for the same seed.
+  /// Version 1 = pre-smoothing (legacy saves without this field default to 1).
+  /// Version 2 = with CA smoothing.
+  static const int generatorVersion = 2;
+
   /// Tracks mine positions removed by first-click safety.
   /// Persisted across chunk pruning/regeneration and save/load.
   static final Set<String> _removedMines = {};

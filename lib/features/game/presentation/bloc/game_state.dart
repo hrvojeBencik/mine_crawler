@@ -43,6 +43,8 @@ abstract class GameState with _$GameState {
     @Default(0) int dailyCellsTarget,
     // Classic mode — null means normal adventure mode
     ClassicSize? classicSize,
+    // Toast message to display after a state change (e.g. version mismatch end-run)
+    String? pendingToast,
   }) = _GameState;
 
   /// True if playing any classic variant (finite or unlimited).

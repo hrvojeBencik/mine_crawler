@@ -44,6 +44,7 @@ class GameSaveDataSource {
 
     final saveData = {
       'seed': seed,
+      'generatorVersion': GameEngine.generatorVersion,
       'isDailyChallenge': isDailyChallenge,
       'runStartTime': runStartTime.toIso8601String(),
       'canContinue': canContinue,
@@ -112,6 +113,7 @@ class GameSaveDataSource {
       );
 
       final seed = data['seed'] as int;
+      final savedGeneratorVersion = data['generatorVersion'] as int? ?? 1;
 
       // Restore removed mines BEFORE board creation so regenerated
       // chunks produce correct adjacent counts.
@@ -146,6 +148,7 @@ class GameSaveDataSource {
         continueCount: data['continueCount'] as int,
         player: player,
         board: board,
+        generatorVersion: savedGeneratorVersion,
       );
     } catch (_) {
       // Corrupted save, delete it
@@ -167,6 +170,7 @@ class GameSaveState {
   final int continueCount;
   final PlayerState player;
   final Board board;
+  final int generatorVersion;
 
   const GameSaveState({
     required this.seed,
@@ -176,5 +180,6 @@ class GameSaveState {
     required this.continueCount,
     required this.player,
     required this.board,
+    this.generatorVersion = 1,
   });
 }
