@@ -13,68 +13,111 @@ import '../bloc/achievements_state.dart';
 class AchievementsPage extends StatelessWidget {
   const AchievementsPage({super.key});
 
+  static const _categoryDisplayNames = {
+    AchievementCategory.progression: 'Progression',
+    AchievementCategory.skill: 'Skill',
+    AchievementCategory.collection: 'Collection',
+    AchievementCategory.streak: 'Streak',
+    AchievementCategory.exploration: 'Exploration',
+    AchievementCategory.challenge: 'Challenge',
+    AchievementCategory.hidden: 'Hidden',
+  };
+
   @override
   Widget build(BuildContext context) {
-    // Refresh achievements when page opens
     context.read<AchievementsBloc>().add(const LoadAchievements());
+    final categories = AchievementCategory.values;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Achievements'),
-        automaticallyImplyLeading: false,
-      ),
-      body: BlocBuilder<AchievementsBloc, AchievementsState>(
-        builder: (context, state) {
-          return state.maybeWhen(
-            loaded: (achievements) {
-              final categories = AchievementCategory.values;
-              return ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: categories.length,
-                itemBuilder: (context, index) {
-                  final category = categories[index];
+    return DefaultTabController(
+      length: categories.length,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          title: const Text('Achievements'),
+          automaticallyImplyLeading: false,
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: BlocBuilder<AchievementsBloc, AchievementsState>(
+              builder: (context, state) {
+                return TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  labelColor: AppColors.primary,
+                  unselectedLabelColor: AppColors.textTertiary,
+                  indicatorColor: AppColors.primary,
+                  indicatorWeight: 2,
+                  dividerColor: Colors.transparent,
+                  tabs: categories.map((cat) {
+                    final label = _categoryDisplayNames[cat] ?? cat.name;
+                    final counts = state.maybeWhen(
+                      loaded: (achievements) {
+                        final items =
+                            achievements.where((a) => a.category == cat);
+                        final unlocked = items.where((a) => a.isUnlocked).length;
+                        final total = items.length;
+                        return '$unlocked/$total';
+                      },
+                      orElse: () => '',
+                    );
+                    return Tab(
+                      text: counts.isNotEmpty ? '$label $counts' : label,
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ),
+        ),
+        body: BlocBuilder<AchievementsBloc, AchievementsState>(
+          builder: (context, state) {
+            return state.maybeWhen(
+              loaded: (achievements) => TabBarView(
+                children: categories.map((cat) {
                   final items = achievements
-                      .where((a) => a.category == category)
+                      .where((a) => a.category == cat)
                       .toList();
-                  if (items.isEmpty) return const SizedBox.shrink();
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (index > 0) const SizedBox(height: 24),
-                      Text(
-                        category.name.toUpperCase(),
-                        style: context.textTheme.labelMedium?.copyWith(
-                          letterSpacing: 1.5,
+                  if (items.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No achievements here yet. Keep exploring.',
+                        style: context.textTheme.bodyMedium?.copyWith(
                           color: AppColors.textTertiary,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      ...items.map((a) => _AchievementCard(achievement: a)),
-                    ],
+                    );
+                  }
+                  return ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) =>
+                        _AchievementCard(achievement: items[index]),
                   );
-                },
-              );
-            },
-            error: (message) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(message, style: context.textTheme.bodyMedium),
-                  const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: () => context.read<AchievementsBloc>().add(
-                      const LoadAchievements(),
-                    ),
-                    child: const Text('Retry'),
-                  ),
-                ],
+                }).toList(),
               ),
-            ),
-            orElse: () => const Center(child: CircularProgressIndicator()),
-          );
-        },
+              error: (message) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text("Couldn't load achievements."),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Something went wrong. Tap to retry.',
+                      style: context.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      onPressed: () => context
+                          .read<AchievementsBloc>()
+                          .add(const LoadAchievements()),
+                      child: const Text('Try Again'),
+                    ),
+                  ],
+                ),
+              ),
+              orElse: () => const Center(child: CircularProgressIndicator()),
+            );
+          },
+        ),
       ),
     );
   }
@@ -107,7 +150,9 @@ class _AchievementCard extends StatelessWidget {
             child: Icon(
               achievement.isUnlocked
                   ? Icons.emoji_events_rounded
-                  : Icons.lock_outline_rounded,
+                  : (achievement.category == AchievementCategory.hidden
+                      ? Icons.help_outline_rounded
+                      : Icons.lock_outline_rounded),
               color: achievement.isUnlocked
                   ? AppColors.secondary
                   : AppColors.textTertiary,
@@ -129,10 +174,15 @@ class _AchievementCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  achievement.description,
+                  achievement.isUnlocked ||
+                          achievement.category != AchievementCategory.hidden
+                      ? achievement.description
+                      : '???',
                   style: context.textTheme.bodySmall,
                 ),
-                if (!achievement.isUnlocked && achievement.targetValue > 1) ...[
+                if (!achievement.isUnlocked &&
+                    achievement.targetValue > 1 &&
+                    achievement.category != AchievementCategory.hidden) ...[
                   const SizedBox(height: 6),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
