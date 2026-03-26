@@ -713,7 +713,9 @@ class _BoardPainter extends CustomPainter {
               : BiomeConfig.forZone(cell.biomeZone);
 
           // Fog-of-war: dim unrevealed cells in unexplored chunks
+          // Grasslands (zone 1) is always visible — never fogged
           if (!isFinite && cell.state == CellState.unrevealed &&
+              cell.biomeZone != 1 &&
               !exploredChunks.contains((chunkX, chunkY))) {
             // Determine fog level based on proximity to explored chunks
             final bool isNearExplored = _isAdjacentToExplored(

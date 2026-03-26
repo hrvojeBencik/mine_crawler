@@ -772,7 +772,7 @@ class GameEngine {
             cellDistanceToSpawn(startRow, startCol, board.spawnRow, board.spawnCol))
         : 0;
     // Track which zone-transition cells already triggered scout expansion
-    final scoutExpanded = <String>{};
+    final scoutExpanded = <int>{};
 
     // Add neighbors of the starting cell
     for (int dr = -1; dr <= 1; dr++) {
@@ -809,14 +809,16 @@ class GameEngine {
 
       bool shouldExpand = cell.adjacentMines == 0;
 
-      // Scout reveal: when a numbered cell is in a different zone from cascade
-      // start, expand one ring to give a peek into the next biome
-      if (!shouldExpand && isInfinite && !scoutExpanded.contains(key)) {
+      // Scout reveal: when a numbered cell is at a zone boundary, expand once
+      // into the next biome so the player gets a one-ring peek.
+      // Only allow one scout expansion per zone transition to prevent
+      // chain reactions across the entire map.
+      if (!shouldExpand && isInfinite) {
         final cellZone = getZoneForDistance(
             cellDistanceToSpawn(row, col, board.spawnRow, board.spawnCol));
-        if (cellZone != startZone) {
+        if (cellZone != startZone && !scoutExpanded.contains(cellZone)) {
           shouldExpand = true;
-          scoutExpanded.add(key);
+          scoutExpanded.add(cellZone);
         }
       }
 
