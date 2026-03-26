@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
-status: Phase complete — ready for verification
-stopped_at: Phase 4 context gathered
-last_updated: "2026-03-25T22:04:44.196Z"
+status: Ready to execute
+stopped_at: Completed 04-03-PLAN.md
+last_updated: "2026-03-26T08:03:43.560Z"
 progress:
   total_phases: 4
   completed_phases: 2
-  total_plans: 8
-  completed_plans: 7
+  total_plans: 11
+  completed_plans: 8
 ---
 
 # Project State
@@ -19,12 +19,12 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-24)
 
 **Core value:** The exploration loop — revealing cells, expanding into new biomes, and progressing through the map — must feel satisfying, visually polished, and bug-free.
-**Current focus:** Phase 03 — achievement-expansion-exploration-polish
+**Current focus:** Phase 04 — pre-release-stability-fixes
 
 ## Current Position
 
-Phase: 03 (achievement-expansion-exploration-polish) — EXECUTING
-Plan: 3 of 3
+Phase: 04 (pre-release-stability-fixes) — EXECUTING
+Plan: 2 of 3
 
 ## Performance Metrics
 
@@ -54,6 +54,7 @@ Plan: 3 of 3
 | Phase 03 P01 | 15 | 2 tasks | 5 files |
 | Phase 03 P03 | 4 | 2 tasks | 3 files |
 | Phase 03 P04 | 185 | 2 tasks | 2 files |
+| Phase 04 P03 | 87 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -82,6 +83,8 @@ Recent decisions affecting current work:
 - [Phase 03]: cumulative clear_5_biomes / clear_10_biomes counters use achievement own stored progress to increment — avoids new GameState field
 - [Phase 03]: Achievement total is 58 (not 57) — plan math error: 7+12+10+5+8+8+8=58; approximately 57 criterion satisfied
 - [Phase 03]: complete_10_runs uses stats.totalRunsPlayed (existing cumulative counter) as trigger source in GameBloc
+- [Phase 04]: Use _firebaseInitialized static bool flag (D-12 Option A) to guard Crashlytics callbacks — minimal, surgical fix co-located with initialization code
+- [Phase 04]: InterstitialAd disposal uses fullScreenContentCallback pattern mirroring existing RewardedAd in ad_service.dart for consistency
 
 ### Roadmap Evolution
 
@@ -99,6 +102,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-25T22:04:44.193Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-pre-release-stability-fixes/04-CONTEXT.md
+Last session: 2026-03-26T08:03:43.557Z
+Stopped at: Completed 04-03-PLAN.md
+Resume file: None
