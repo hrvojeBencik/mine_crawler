@@ -1,150 +1,227 @@
 # Pitfalls Research
 
-**Domain:** Minesweeper/exploration mobile game — bug-fix and polish milestone
-**Researched:** 2026-03-24
-**Confidence:** HIGH (derived from direct codebase analysis + CONCERNS.md audit)
+**Domain:** Minesweeper/exploration mobile game — v1.2.0 Engagement & Game Feel milestone
+**Researched:** 2026-03-26
+**Confidence:** HIGH (direct codebase analysis of 800+ line GameBloc, SoundService, AdService, ShareImageService, and GameSaveDataSource; augmented with targeted web research on Flutter BLoC async emit, audioplayers 6, AdMob rewarded ads, and off-screen widget rendering)
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Exploit Fix That Creates a New Exploit
+### Pitfall 1: Cascade Animation Deadlocks the BLoC — Async Reveal Timing vs. Synchronous State
 
 **What goes wrong:**
-Fixing the flag-counter double-count bug by tracking flagged positions with a `Set<String>` — but keying on `'$row,$col'` — still allows abuse if cell coordinates collide (e.g., negative row values producing the same string as positive ones). Worse, if the fix only guards `correctFlags` but not `flagsPlaced`, a player can still inflate `flagsPlaced`-based challenges by flagging non-mine cells rapidly.
+The flood-fill (`GameEngine.revealCell`) already computes all revealed cells synchronously and returns a `List<Cell>`. Adding sequential reveal animation means the BLoC must display cells one at a time — but `flutter_bloc` event handlers run to completion before the next event is processed. If you attempt to `await Future.delayed` or use a `Stream`-based reveal ticker inside a single BLoC event handler, two failure modes appear:
+
+1. Emitting multiple states inside one `async` handler causes only the last state to rebuild the widget tree when events are queued rapidly — a player who taps during a cascade only sees the final state, not the animation.
+2. If an animation coroutine calls `emit()` after the handler has "completed normally" (because a downstream `add()` or `close()` was called), BLoC throws `BadStateException: emit was called after an event handler completed normally`.
 
 **Why it happens:**
-Developers patch the symptom (the counter increments) without auditing every challenge type that reads from `PlayerState`. The flag pool has five `DailyChallengeType` variants — `revealCells`, `reachScore`, `achieveStreak`, `reachZone`, and `correctFlags`. Fixing `correctFlags` while leaving the others unchecked means any challenge that reads a mutable accumulator is a potential exploit.
+Developers treat the BLoC as an animation scheduler. The temptation is to loop over `revealedCells` with `await Future.delayed(50ms)` and emit one cell per iteration. This works in isolation but breaks when the user taps again mid-cascade, the BLoC is closed on navigation, or a timer fires (`_mineHitTimer`) mid-animation.
 
 **How to avoid:**
-- When implementing the `Set<String>` deduplication fix in `GameEngine.toggleFlag`, audit all five `DailyChallengeType` branches in `_challengeProgress` for similar accumulator abuse.
-- Use `'${row}_${col}'` (underscore separator) instead of `'$row,$col'` to prevent negative-coordinate string collisions (e.g., `-1,2` vs `1,-2` are distinct but `'-1,2'` could not be confused; still, prefer explicit separator).
-- After the fix, write one test per challenge type that exercises the exact exploit path (place/remove/place same cell, repeat 50x) and asserts the counter does not exceed legitimate values.
-- Check `flagsPlaced` accumulation too — if any challenge ever uses it as a goal, it will be exploitable the same way.
+Keep BLoC state changes atomic. The BLoC emits the full `List<Cell>` as `pendingRevealCells` in one synchronous emit. A dedicated widget-layer animation controller (using `AnimationController` + `TickerProviderStateMixin` in `GameBoard`) reads `pendingRevealCells` from state and drives the staggered display. The BLoC is never responsible for timing — it only provides data. Clear `pendingRevealCells` to null after the animation completes via a `ClearCascadeAnimation` event.
 
 **Warning signs:**
-- A challenge with `DailyChallengeType.correctFlags` can be completed in under 10 seconds of play.
-- Leaderboard entries appear with `correctFlags` values far exceeding the number of mines in a typical zone.
-- CI passes but no test covers the toggle-toggle-toggle cycle.
+- `Future.delayed` or `Stream.periodic` inside a BLoC event handler alongside `emit()`.
+- `emit was called after an event handler completed normally` crashes in release builds.
+- Rapid tapping during cascade reveals causes the combo counter to get stuck at an intermediate value.
 
-**Phase to address:** Phase that fixes the flag exploit. Run a full exploit-audit sweep of all five challenge types before closing that phase.
+**Phase to address:** Cascade combo counter + sequential reveal animation phase. Define the BLoC/widget boundary for animation ownership before writing any code.
 
 ---
 
-### Pitfall 2: Adjacency-Distance Fix Breaks Cascade Reveal
+### Pitfall 2: Combo Counter Double-Counts During Chord Reveals and Breaks Achievement Streak Tracking
 
 **What goes wrong:**
-Enforcing the max-5-cell opening distance (adding stricter guard logic to `_isCellReachable`) silently breaks cascade reveal. The cascade BFS in `GameEngine` calls reveal recursively on neighbors — those neighbors are not user-initiated clicks, so they bypass `_isCellReachable`. If a developer accidentally routes cascade reveals through the reachability check, every zero-mine safe cell cascade stops at the boundary of the "reachable" zone, making Zone 1 (low mine density) feel broken.
+The combo counter logic must count cells in the cascade, but both `_onRevealCell` and `_onChordReveal` call `_emitSafeReveal`, which already fires a single `GameSound.cascadeReveal` for any multi-cell reveal. If the combo counter is incremented by `revealedCells.length` for every call to `_emitSafeReveal`, a chord reveal that exposes 10 cells in a biome where the streak is already 30 adds 10 to the combo, but also independently increments `newPlayer.streak` by 10 in `GameEngine`. The UI shows "combo x10" AND the streak counter jumps by 10 simultaneously — they display different numbers if the UI interprets them separately.
 
-Conversely, if the reachability check is only applied to user clicks but cascade reveals are allowed to propagate into unrevealed distant chunks, the distance constraint is trivially bypassed via cascade.
+Worse, if combo counter state is added to `GameState` but not included in the Hive save schema (`saveGame` / `loadGame` in `GameSaveDataSource`), a player who saves mid-cascade-combo loses their combo on app resume. This is minor for a combo counter but critical if combo milestones unlock achievement progress — the achievement will have been credited but the combo counter resets, producing an inconsistency.
 
 **Why it happens:**
-`_isCellReachable` lives in `game_bloc.dart`, not in `GameEngine`. The cascade logic lives in `GameEngine`. When tightening reachability rules, developers often enforce them only at the BLoC event handler entry point (`_onRevealCell`), forgetting that the cascade itself triggers reveals for cells the user never clicked.
+`PlayerState` (Freezed, persisted in save) tracks `streak` and `longestStreak`. A new `comboCount` field added to `GameState` (not `PlayerState`) will not be persisted. Developers miss that `GameState` != `PlayerState` — only `PlayerState` goes into the save file.
 
 **How to avoid:**
-- Distinguish between user-initiated reveals (must pass `_isCellReachable`) and cascade-triggered reveals (exempt from the distance check, but should still respect zone gating).
-- Add a `bool userInitiated` flag or a separate code path so the constraint is explicit and not accidentally applied to cascades.
-- Write a unit test: place spawn at (0,0), open a zero-mine cell at (1,1), verify cascade propagates to (4,4) but a subsequent *user click* at (20,20) is rejected.
+Add `comboCount` and `comboMultiplier` to `PlayerState` (not just `GameState`), so they are automatically persisted in `saveGame`. Update the save serialization/deserialization in `GameSaveDataSource` to include `comboCount` with a `?? 0` fallback for old saves. Test: save at combo x5, force-quit, resume — combo must be x5 not x0.
 
 **Warning signs:**
-- Players report "cells don't open even when adjacent."
-- Cascade reveals stop prematurely — a click on an empty cell reveals only 1 cell instead of a flood-fill area.
-- `_isCellReachable` is called inside a loop or BFS iteration rather than only at the top of `_onRevealCell`.
+- `comboCount` field in `GameState` but absent from `saveGame` serialization map.
+- Achievements tracking "max combo in run" grant progress but reset to 0 on resume.
+- `_emitSafeReveal` increments combo and `GameEngine.revealCell` increments `streak` independently, with both rendering in HUD.
 
-**Phase to address:** Phase enforcing the cell-opening distance constraint.
+**Phase to address:** Cascade combo counter phase. Review `PlayerState` vs `GameState` boundary immediately before implementing — anything that should survive save/load lives in `PlayerState`.
 
 ---
 
-### Pitfall 3: Chunk Generation Seed Change Invalidates In-Progress Saves
+### Pitfall 3: AudioPlayers 6.x Asset Loading Fails Silently — All SFX Remain Haptic-Only
 
 **What goes wrong:**
-Improving chunk generation (smoother organic edges, biome blending) changes the procedural output for any given seed + chunk coordinates. Players who saved a game mid-run will load a board where the visible chunks match their saved state but any newly generated chunks use the new algorithm. The boundary between old-style and new-style chunks will be visible as a jarring seam. Worse, if mine positions change, a player may be "safe" on their saved board but open a newly generated chunk that now has a mine where the old algorithm did not.
+`SoundService.play()` currently maps every `GameSound` enum value to a haptic pattern only — there are no `AudioPlayer.play(AssetSource(...))` calls for SFX. When adding audio files, developers must both (a) declare asset paths in `pubspec.yaml` under `flutter.assets` and (b) create `AudioPlayer` instances for SFX. AudioPlayers 6 uses a `pool`-style approach for short SFX — each `AudioPlayer` can only play one sound at a time. If a single `AudioPlayer` instance is reused for rapid SFX (e.g., 50-cell cascade firing `cellReveal` 50 times), earlier sounds are interrupted by later ones, producing stuttering.
+
+Additionally, `AssetSource('audio/sfx_reveal.mp3')` will throw `PlatformException` if the file is not listed in `pubspec.yaml.flutter.assets`, but the exception is caught by the existing `try/catch (_)` in `playBiomeAmbient` and similar patterns — the failure is invisible. The app shows no error; audio simply never plays.
 
 **Why it happens:**
-Procedural generation changes are treated as a visual fix, not a save-format change. `GameEngine.generateChunk` is deterministic per seed, but "deterministic" only holds if the algorithm is unchanged. `_removedMines` (the first-click safety set) is persisted in saves — but if mine positions shift, the removed set no longer corresponds to real mine positions, invalidating the safety guarantee.
+The codebase has a well-structured `SoundService` with all enum values mapped, but the current implementation only triggers haptic feedback. Audio files do not exist yet (confirmed by PROJECT.md). The `try/catch (_) { }` pattern that was correct for the ambient player (graceful degradation for missing ambient tracks) becomes a trap for SFX because it swallows `MissingAssetException` during development.
 
 **How to avoid:**
-- Introduce a `generatorVersion` field in `GameState` or the save file. Saved games carry the version they were generated with. On load, if the save's `generatorVersion` != current version, either migrate or offer the player a "start fresh" option.
-- For in-progress saves (partial boards), any chunk that has already been revealed is safe to keep as-is (player already saw it). Only newly generated chunks use the new algorithm. This is the correct migration path: never re-generate revealed chunks.
-- The simplest safe approach: bump a constant `static const int generatorVersion = 2` inside `GameEngine`. On save load, if version mismatch is detected for an in-progress run, end the run gracefully rather than silently mixing generation styles.
+- Add all audio asset paths to `pubspec.yaml` first, even as empty placeholder files, to surface asset declaration errors at build time.
+- Use a pool of 4-8 `AudioPlayer` instances for SFX (pre-initialized) and round-robin assign them for rapid playback. AudioPlayers 6 does not have a built-in pool — implement one with `List<AudioPlayer>`.
+- In `DEBUG` mode, replace `catch (_) {}` with `catch (e) { debugPrint('SFX failed: $e'); }` so missing asset errors appear in the console during development. Restore silent failure only in release.
+- Verify each sound type works in isolation before wiring combo escalation.
 
 **Warning signs:**
-- Visible "seams" at chunk boundaries after deploying a generation change.
-- Players report hitting mines on cells that look safe (adjacent mine count mismatch between old-revealed and new-generated chunks).
-- `_removedMines` set is non-empty after load but newly generated chunks don't honor those positions.
+- `flutter.assets` section in `pubspec.yaml` has no `audio/` entries after "audio added."
+- All `AudioPlayer` calls are inside the ambient player's `try/catch` block — SFX errors are invisible.
+- Device produces haptics but no audio during gameplay.
 
-**Phase to address:** Phase improving chunk generation. Must be the first task in that phase, before any generation algorithm changes.
+**Phase to address:** Complete audio system phase. Asset declaration must be the first commit in that phase; integration test each SFX before adding combo escalation.
 
 ---
 
-### Pitfall 4: Achievement Expansion Silently Drops Progress for Existing Players
+### Pitfall 4: Ambient Music Crossfade Leaves Dangling AudioPlayer After Zone Transition
 
 **What goes wrong:**
-`AchievementsLocalDataSource.getAchievements()` merges saved data by matching `id` strings from `_defaultAchievements`. When new achievements are added to `_defaultAchievements`, existing players who already have saved data load correctly — the new achievements simply start at `progress: 0`. But if an existing achievement's `id` or `targetValue` is changed as part of the expansion (e.g., renaming `'streak_50'` or bumping its `targetValue` from 25 to 50), the merge logic finds the old saved progress (e.g., progress=20, targetValue=25, isUnlocked=true) but the new `_defaultAchievements` entry has `targetValue=50`. The achievement silently shows as locked again.
+`SoundService.playBiomeAmbient` stops the current track and starts a new one but does not crossfade — it sets volume to 0, stops, then plays the new track. This creates an audible gap. If a developer adds a crossfade by creating a second `AudioPlayer` for the incoming track while the first fades out, and the zone transition fires again before the fade completes (rapid zone-to-zone movement in high-speed runs), the service accumulates multiple in-flight `AudioPlayer` instances. Each holds a platform media session on Android. After enough zone transitions, the Android MediaPlayer pool is exhausted and audio stops entirely.
+
+This does not require extreme play — any run that reaches Zone 3 in under 2 minutes (achievable, and there is a hidden achievement for it) will trigger 2 zone transitions in rapid succession.
 
 **Why it happens:**
-The merge in `getAchievements()` only copies `progress`, `isUnlocked`, and `unlockedAt` from save data — it uses the `_defaultAchievements` entry's `targetValue` as the source of truth. If `targetValue` changes, an already-unlocked achievement gets its unlock invalidated on next load (because `progress < new targetValue` is rechecked on every `updateProgress` call).
-
-Also: `unlockAchievement` sets `unlockedAt: DateTime.now()` — so even calling it again on an already-unlocked achievement resets the unlock timestamp. If achievement check logic runs on every run end, this is called repeatedly.
+AudioPlayers 6 `AudioPlayer` instances are not free. Each allocates a platform resource. A crossfade naively creates one per transition. Without explicit cancellation of an in-progress fade when a new transition starts, they pile up.
 
 **How to avoid:**
-- Never change an existing achievement's `id` or reduce its `targetValue`. IDs are stable keys — treat them as database primary keys.
-- If an achievement needs reworking, deprecate it (keep the old entry, add a new one with a new ID).
-- The `updateProgress` method sets `isUnlocked: progress >= targetValue` — add a guard: if `isUnlocked` is already `true`, skip re-evaluating unlock status.
-- Before adding new achievements, write a migration test: create a save with old achievements all unlocked, upgrade to new `_defaultAchievements`, load, verify old achievements remain unlocked and new ones start at zero progress.
+Maintain exactly two `AudioPlayer` instances for ambient: `_ambientA` and `_ambientB`. Alternate between them on each zone transition (ping-pong). When starting a new transition, immediately cancel any in-progress volume tween on the outgoing player and begin the new crossfade. Use a single `Timer` for fade steps — cancel it if a new transition fires before it completes. Call `dispose()` only in the service's own `dispose()` method, never mid-crossfade.
 
 **Warning signs:**
-- QA reports "I already unlocked X but it shows locked after update."
-- `unlockedAt` timestamps are always today's date even for achievements unlocked months ago.
-- The achievement screen shows progress reset for long-time players after an update.
+- Zone transition sound fires 3+ times in a single run and audio stops playing.
+- `_ambientPlayer` is created inside `playBiomeAmbient` instead of initialized once in the service constructor.
+- Logs show `MediaPlayer error (1, -1004)` on Android (resource exhaustion).
 
-**Phase to address:** Phase expanding achievements. Data migration verification must be part of that phase's definition of done.
+**Phase to address:** Complete audio system phase. Test by scripting rapid zone transitions (cheat command or unit test) before releasing the crossfade implementation.
 
 ---
 
-### Pitfall 5: Power-Up State Machine Fix Hardens One Transition But Leaves Others Open
+### Pitfall 5: Rewarded Ad Undo Logic Grants Reward Before Ad Completion and Is Not Cancellable
 
 **What goes wrong:**
-The Scanner → Heal crash exists because the power-up state has no explicit `PowerUpState` enum — it's inferred from which power-up is "active" in the inventory. Fixing only the Scanner → Heal case (adding a guard in `_onActivatePowerUp`) leaves the other invalid transitions unguarded: Scanner → Magnet, Heal → Scanner, etc. The next bug report after release will be a different combination.
+The existing `AdService.loadRewardedAd` correctly gates `onRewarded` on `onUserEarnedReward`. But integrating "undo mine tap" introduces a new pattern: the BLoC must hold the game in a liminal state (mine hit, player technically still alive, overlay shown) while the ad plays. If the ad fails to show (`onAdFailedToShowFullScreenContent`), the BLoC must clean up the liminal state. If the user dismisses the overlay before the ad loads, the BLoC must not apply the undo. There are four possible outcomes (rewarded / not rewarded / ad failed / user dismissed), and missing any path leaves the game in an inconsistent state.
+
+Specifically: `RewardedAd` can only be shown once. If the developer caches a `RewardedAd` loaded at game start (to reduce latency), and the user triggers undo, the cached ad is shown. But if the run ends for a different reason before the ad loads (zone transition, app backgrounded, daily challenge completed), the cached ad is never shown and is never disposed — leaking memory and a platform media resource.
 
 **Why it happens:**
-Without an explicit state machine, each handler is fixed reactively when a user finds a crash. Developers add `if (activePowerUp == scanner) return` in the Heal handler, then ship. But there are N power-up types × N power-up types = N² possible interaction pairs, and each pair needs a guard.
+`loadRewardedAd` in `AdService` loads and shows in one call (no caching). Adding pre-loading for lower latency introduces a lifecycle mismatch: the ad is loaded at `StartRun` but may outlive the run. The existing architecture does not have a "cancel pending rewarded ad" code path.
 
 **How to avoid:**
-- Before writing any fix code, document the complete power-up state machine: `idle → activating(type) → targeting → used → idle`. Draw it out explicitly.
-- Add a `PowerUpPhase` enum to `GameState` (or the BLoC-internal state) with values `idle`, `activating`, `targeting`. Every power-up activation handler starts with: `if (state.powerUpPhase != PowerUpPhase.idle) return` — this covers ALL invalid transitions in one guard.
-- Replace the per-handler guards with a single state machine assertion.
-- Write one test per power-up type covering: valid sequence, and all "interrupt mid-activation" scenarios.
+- Pre-load the rewarded ad at run start but track it as `_pendingRewardedAd` with explicit disposal in `AdService.onRunCompleted`, `onRunAborted`, and `dispose()`.
+- Model the undo flow as a BLoC event sequence with explicit states: `showingRewardedAd` → `undoApplied` or `undoDeclined`. The overlay is only dismissed after one of these states is reached.
+- Add `onFailed` as a mandatory callback (already present in current `loadRewardedAd`) — wire it to `undoDeclined` so the game resumes normally on ad failure.
+- Never grant the undo before `onUserEarnedReward` fires. The board state (mine hit) must not be reverted until the reward callback confirms.
 
 **Warning signs:**
-- The fix PR only adds a guard in one handler file.
-- No test covers "activate power-up A, then activate power-up B before completing A."
-- Code review shows `if (activePowerUp == X) return` appearing in multiple handlers independently.
+- `_pendingRewardedAd` is never disposed in `AdService.dispose()`.
+- `ContinuePlaying` BLoC event is dispatched from the ad load callback instead of from `onUserEarnedReward`.
+- The "undo" button is tappable during ad load delay, allowing multiple ad loads from the same mine hit.
 
-**Phase to address:** Phase fixing the multi-boost interaction error. The state machine documentation must be written before the code fix.
+**Phase to address:** Rewarded ads for undo phase. Model the four outcome states explicitly in a design note before writing any BLoC code.
 
 ---
 
-### Pitfall 6: Skin Contrast Fix Changes Colors for Already-Unlocked Skins Mid-Season
+### Pitfall 6: Share Card Off-Screen Render Produces Blank Image — Google Fonts and Custom Widgets Not Available
 
 **What goes wrong:**
-Adjusting skin color palettes in `cell_skin.dart` for better WCAG contrast changes the visual appearance of skins players have already bought or unlocked. A player who purchased "Volcanic" because they liked its specific red tones may be frustrated when the red becomes a different shade post-update. Worse, if the magnet-boost overlay color is hardcoded in `cell_widget.dart` separately from the skin definition, updating the skin definition does not fix the magnet visibility — the fix is in the wrong place.
+`ShareImageService._renderWidgetToImage` creates a detached render pipeline (not in the widget tree). This works for simple `Container`/`Text` widgets with system fonts. However:
+
+1. `google_fonts` fonts must be loaded — they are fetched from the network or cache on first use. In a detached render tree, the font loading future has not completed, so text renders with the fallback font or renders as boxes.
+2. Any widget that uses `Theme.of(context)` or `MediaQuery.of(context)` will throw `No MediaQuery widget found` because the detached tree is not wrapped in a full `MaterialApp`.
+3. `RepaintBoundary.toImage()` can return a blank image if the paint pipeline is not flushed in the correct order — `flushLayout()` must precede `flushCompositingBits()` must precede `flushPaint()`. Skipping steps or running them out of order produces an all-white PNG.
+
+The `ShareImageService` wraps in `Directionality` and `MediaQuery` — which is correct for basic cases. But if the share card widget uses `Theme`, `DefaultTextStyle`, or any inherited widget not in that chain, it will silently fall back to defaults, producing a visually broken card that shares successfully (the file is valid PNG, just wrong).
 
 **Why it happens:**
-Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (magnet targeting highlight) may be rendered directly in `cell_widget.dart` with hardcoded values, not derived from the skin. Developers fix the skin file but miss the widget rendering logic.
+Developers test the share card by looking at the PNG file and seeing it "worked" — dimensions are correct, some elements render. They miss that fonts are wrong, icons are missing glyphs, or colors are from the wrong theme. The test is visual, not automated.
 
 **How to avoid:**
-- Before making any color change, audit `cell_widget.dart` (and any other cell rendering widget) for hardcoded color values that are not read from the `CellSkin` entity. The magnet visibility fix must go in the rendering layer, not just the skin definition.
-- For contrast fixes: prefer adjusting lightness/saturation rather than hue. Changing hue is a "different color" to users; changing lightness while keeping hue preserves character.
-- Add a contrast-ratio validation utility (can be a Dart test) that asserts all skin color pairs meet the minimum ratio. Run it as part of CI to prevent regressions when new skins are added.
-- Do not change colors for skins flagged as "premium purchased" without player opt-in communication (store changelog entry is sufficient).
+- Pre-load all `google_fonts` before the share action: call `GoogleFonts.pendingFonts()` or use `google_fonts` with local asset bundling (`pubspec.yaml` assets) rather than network loading.
+- Wrap the share card widget in the full theme stack: `Theme(data: AppTheme.dark, child: DefaultTextStyle(..., child: shareCard))` inside `shareWidget`.
+- After `flushPaint()`, verify `repaintBoundary.debugNeedsPaint == false` before calling `toImage()`.
+- Write an integration test that renders the share card and checks the PNG byte size is above a threshold (a blank white image is ~200 bytes; a real card is tens of KB).
 
 **Warning signs:**
-- The magnet visibility bug is still present after updating `cell_skin.dart`.
-- QA confirms color changed but contrast ratio was not measured.
-- No automated test catches future palette regressions.
+- Share card shows correct layout but system font (not game font) in screenshots.
+- Material icons appear as `?` glyphs on iOS simulator.
+- The PNG file size is under 1 KB for a 1080x1080 card.
 
-**Phase to address:** Phase fixing skin contrast. Audit rendering code before touching skin definitions.
+**Phase to address:** Share-your-run card phase. Run the render test on both Android and iOS simulator before wiring up the share sheet.
+
+---
+
+### Pitfall 7: Interactive Tutorial Accepts Game Input During Guided Steps — Player Bypasses Tutorial by Tapping the Board
+
+**What goes wrong:**
+`GameOnboardingOverlay` is a `Positioned` widget rendered in the `GamePage` stack. It overlays the board visually but does not consume touch events for the cells beneath it (only the overlay's own `AnimatedButton` is interactive). A player can tap the board through the overlay at any time, revealing cells and even triggering cascades while the tutorial is showing. This undermines a scenario-guided tutorial that says "tap the highlighted cell" — the player can tap anywhere, skip the scenario, and the tutorial state machine gets out of sync.
+
+For the v1.2.0 interactive tutorial (replacing onboarding slides), if the tutorial scripted state involves showing a pre-generated tutorial board, and the player reveals the wrong cell, the tutorial scenario breaks.
+
+**Why it happens:**
+The current `GameOnboardingOverlay` is passive — it shows slides over the running game without blocking input. This is intentional for the existing static-slide tutorial. An interactive tutorial that requires specific cell taps must block all non-guided taps. Developers extending the overlay often forget to add an `AbsorbPointer` or `IgnorePointer` wrapper to the board area when the tutorial is active.
+
+**How to avoid:**
+- Add a `tutorialActive` boolean to `GameState` (or to the overlay's own state).
+- When `tutorialActive == true`, wrap `GameBoard` in `AbsorbPointer(absorbing: true, child: GameBoard())` — this blocks all board input.
+- Route cell tap events through a tutorial controller that validates the tap position before forwarding to the BLoC.
+- If using a pre-generated tutorial board, do not connect tutorial state to the live `GameBloc` — use a separate `TutorialBloc` or a mock state so the main game save is not affected.
+
+**Warning signs:**
+- Tutorial overlay visible but cells light up on tap beneath it.
+- `GameBloc` receives `RevealCell` events while `tutorialActive == true`.
+- Tutorial completion is stored in `OnboardingLocalDataSource` but the tutorial board state is stored in `GameState` — session crash mid-tutorial leaves a partial game save.
+
+**Phase to address:** Interactive tutorial phase. Define input routing architecture (absorb vs. pass-through) before building tutorial scenarios.
+
+---
+
+### Pitfall 8: New GameState Fields for v1.2 Features Break Save Compatibility for In-Progress Runs
+
+**What goes wrong:**
+`GameSaveDataSource.saveGame` serializes a manually constructed JSON map. Adding `comboCount`, `currentStreakRewardTier`, `tutorialStep`, or any other v1.2.0 field to `PlayerState` (Freezed) requires updating both the serialization map in `saveGame` and the deserialization in `loadGame`. If the deserialization does not include `?? defaultValue` fallbacks for every new field, any player who has a v1.1.0 save file (pre-update) will get a `Null check operator used on a null value` crash on load — because the old JSON does not have the new key.
+
+This is distinct from the `SaveIncompatibleException` path, which handles enum-index corruption. A missing-key crash is a plain `TypeError` that falls through to the catch-all `catch (_) { _box.delete(_saveKey); return null; }` — silently deleting the player's in-progress run.
+
+**Why it happens:**
+The project already has 30+ fields in the player state serialization map. When adding 2-3 new fields for combo tracking and streak rewards, developers add them to `PlayerState` (Freezed) and update the widget, but forget the save datasource. The CI tests do not simulate loading a v1.1.0 save file against the v1.2.0 deserialization code.
+
+**How to avoid:**
+- For every new field in `PlayerState`, add the corresponding deserialization line to `loadGame` with an explicit `?? defaultValue` — never rely on Dart null safety to catch this at compile time (the JSON is `dynamic`).
+- Add a save compatibility test: serialize a `PlayerState` with only v1.1.0 fields (omit v1.2.0 fields from the JSON map), call `loadGame`, assert it returns a valid `GameSaveState` with defaults for new fields.
+- This test should run in CI before any PR that adds new `PlayerState` fields.
+
+**Warning signs:**
+- New `PlayerState` field added in a Freezed class without a corresponding `?? default` in `GameSaveDataSource.loadGame`.
+- No test exists that loads a JSON blob missing the new key.
+- The `catch (_) { _box.delete(_saveKey); }` handler fires during local testing.
+
+**Phase to address:** Every phase that adds fields to `PlayerState`. Treat save compatibility as a first-class requirement, not a post-implementation concern.
+
+---
+
+### Pitfall 9: Achievement Counters Fire Multiple Times for Combo-Based Achievements
+
+**What goes wrong:**
+The existing achievement system uses a forward-only `updateProgress` call: `await _achievementsSource.updateProgress('streak_50', newProgress)`. For cumulative achievements (`reveal_1000_cells`), this works because the number only goes up. For combo-specific achievements like "achieve a 10-cell cascade combo" or "earn a combo multiplier of x5," the check is: `if (state.player.comboCount >= threshold) updateProgress(...)`. If this check runs inside `_emitSafeReveal` (called for every reveal), and a single cascade reveals 50 cells, `updateProgress` will be called 50 times for the same combo event. The achievement progress is forward-only so it does not double-count the unlock — but the Hive write (`_save`) runs 50 times in tight succession, causing contention on the same box key and noticeable jank during large cascades on mid-range devices.
+
+**Why it happens:**
+`_emitSafeReveal` is the correct hook for detecting cascade events, but it processes the whole cascade as one batch — it should not call achievement updates inside the cascade's cell loop. The pattern `for (cell in revealedCells) { checkAchievements(cell); }` calls Hive writes in a tight loop.
+
+**How to avoid:**
+- Call combo-related achievement updates exactly once per cascade event, not per cell. The correct location is after the cascade completes: `if (revealedCells.length >= threshold) await _achievementsSource.updateProgress(...)`.
+- For achievements based on a run-end snapshot (max combo in run), record the max combo in `PlayerState.longestCombo` and evaluate at `_recordRunEnd` — not during gameplay.
+- The existing `_achievementsSource.updateProgress` already does a Hive `get` + `put` on every call. Batch multiple achievement updates using a `List<(String id, double progress)>` parameter and a single `_save()` call at the end.
+
+**Warning signs:**
+- Achievement update calls inside a `for (final cell in revealedCells)` loop.
+- Noticeable frame drop during large cascades on Android (Hive contention in tight loop).
+- Crashlytics shows `HiveError: Box is already being accessed` during cascade events.
+
+**Phase to address:** Cascade combo counter phase. Audit all achievement update call sites in `_emitSafeReveal` before adding combo achievements.
 
 ---
 
@@ -152,12 +229,13 @@ Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (mag
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| Fixing only the known Scanner → Heal crash path | Closes one bug fast | Next power-up combo crashes; N² combinations remain | Never — fix the state machine |
-| Adding new achievements by appending to `_defaultAchievements` without migration test | Fast to add | Silent progress loss on upgrade if IDs drift | Acceptable only with migration test in the same PR |
-| Patching `_isCellReachable` without distinguishing user-click vs. cascade | Stops obvious exploit | Breaks cascade reveal; confusing UX regressions | Never — distinguish the two paths explicitly |
-| Changing procedural generation without a `generatorVersion` guard | Cleaner map immediately | Corrupted in-progress saves on update | Never for breaking changes; OK for purely visual tweaks that don't affect mine positions |
-| Hardcoding contrast color overrides per-widget | Quick visual fix | Diverges from skin definition; skin system becomes inconsistent | Only as temporary workaround with a tracked follow-up |
-| Unpinned Firebase SDK versions (`any`) | Always gets latest features | Build breaks silently on CI after Firebase release | Never in production — pin before any release build |
+| Driving sequential cell reveal from BLoC via `await Future.delayed` + `emit` | Quick animation prototype | BLoC becomes an animation scheduler; breaks under rapid input and close() calls | Never — keep animation in the widget layer |
+| Single `AudioPlayer` instance for all SFX | Simple code | Rapid SFX calls interrupt each other; cascades produce no audio | Never — use a pool of 4-8 players |
+| `comboCount` in `GameState` only, not `PlayerState` | Avoids save schema changes | Combo resets on app resume; achievements based on combo are inconsistent | Never if combo achievements exist |
+| Rendering share card without pre-loading Google Fonts | Works on developer device (fonts cached) | Blank or system-font share cards in production for first-time shares | Never — pre-load fonts or bundle them |
+| `AbsorbPointer` only on the tutorial card, not the game board | Tutorial tappable | Board input bypasses tutorial validation | Never for interactive (scenario) tutorials |
+| Adding `PlayerState` fields without `?? default` in deserialization | Saves pass linter | Silent save deletion for existing users on app update | Never — always add null fallbacks |
+| Calling `_achievementsSource.updateProgress` per-cell inside cascade loop | Correct data | 50+ Hive writes per cascade; jank on mid-range devices | Never — call once per cascade event |
 
 ---
 
@@ -165,11 +243,14 @@ Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (mag
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| Hive + Freezed achievement saves | Changing a Freezed field name or type causes silent deserialization failure — `fromJson` returns `null`, `catch (_)` falls through to `_defaultAchievements`, wiping user progress | Always test deserialization of old JSON against new schema before merging a Freezed model change |
-| Hive + daily challenge keys | Using `_todayKey` (a date string) as a key means Hive box grows one entry per day indefinitely — no pruning | Add a cleanup method that removes keys older than 90 days; run it on app start |
-| RevenueCat + challenge reward coins | If RevenueCat keys remain placeholder (`YOUR_REVENUECAT_IOS_KEY`), purchase flows fail silently; challenge coin rewards (100 coins on completion) still trigger but cannot be spent on premium skins | Configure real keys in CI before any release; add an assertion in debug mode that keys are not placeholder values |
-| Firebase Crashlytics + power-up crash | The multi-boost crash produces an error overlay but may not reach Crashlytics if the error is caught at the BLoC level and only emitted as a `GameStatus.error` state | Ensure unhandled errors in power-up handlers call `FirebaseCrashlytics.instance.recordError` before emitting error state |
-| Static `_removedMines` set in `GameEngine` | Static state persists for the app lifetime; if two game instances were ever created (e.g., in tests), they share the same removed mines set, causing test interference | Always call `GameEngine.setRemovedMinePositions([])` in test `setUp`; never rely on static state in tests |
+| AudioPlayers 6 + rapid SFX | Calling `play()` on a single `AudioPlayer` for every cell in a cascade | Pre-initialize 4-8 `AudioPlayer` instances; round-robin assign for overlapping SFX |
+| AudioPlayers 6 + ambient crossfade | Creating a new `AudioPlayer` per zone transition | Use two pre-allocated players (ping-pong); cancel in-progress fade before starting new one |
+| AdMob RewardedAd + undo flow | Calling `loadRewardedAd` at mine hit (high latency) | Pre-load at `StartRun`; dispose in `onRunCompleted`, `QuitRun`, and `AdService.dispose()` |
+| AdMob RewardedAd lifecycle | Showing `canContinue: true` state but ad fails to load | Wire `onFailed` callback to a `UndoDeclined` event that resumes normal game-over flow |
+| ShareImageService + Google Fonts | Detached render tree does not wait for font loading | Pre-load fonts via `GoogleFonts.pendingFonts()` or bundle fonts as local assets |
+| ShareImageService + MaterialApp widgets | Share card uses `Theme.of(context)` in detached tree | Wrap share card in explicit `Theme(data: ...)` and `DefaultTextStyle` before passing to `shareWidget` |
+| Hive + new PlayerState fields | Deserializing old save JSON without fallback for new keys | Always add `playerData['fieldName'] as Type? ?? defaultValue` for every new field |
+| BLoC + tutorial overlay | Tutorial overlay visible but `RevealCell` events still dispatched | Wrap `GameBoard` in `AbsorbPointer(absorbing: state.tutorialActive)` |
 
 ---
 
@@ -177,21 +258,11 @@ Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (mag
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Cascade reveal with no cell cap in Zone 1 (12% mine density) | Frame drops, ANR on low-end devices during large open-area reveals | Cap cascade at 150 cells per action; batch BLoC emissions; consider Dart isolate for >100-cell cascades | Any Zone 1 area with 4+ contiguous empty chunks (~256+ cells) |
-| 40-chunk memory threshold for pruning | Extended play sessions (30+ min) can hold 40 chunks × 64 cells × overhead in memory; noticeable on 2GB RAM devices | Lower threshold to 20–25; implement LRU eviction based on chunk access time | After ~15 minutes of continuous exploration, especially on mid-range Android |
-| Full board widget rebuild on every BLoC emission | Jank during rapid reveals or flag toggles; `game_board.dart` rebuilds 100+ cells | Add `RepaintBoundary` around cell clusters; use `BlocSelector` to rebuild only changed cells | Noticeable when >5 cells are revealed per event (cascade) |
-| Achievement progress check running on every run-end for all achievements | O(N) achievement scan per run; acceptable at 15 achievements, noticeable at 50+ | Use an event-driven approach: only evaluate achievements whose trigger conditions changed in that run | At ~50+ achievements with complex conditions |
-
----
-
-## Security Mistakes
-
-| Mistake | Risk | Prevention |
-|---------|------|------------|
-| Flag counter exploit creates inflated leaderboard entries that cannot be identified retroactively | Leaderboard credibility permanently damaged before fix; no way to audit v1 entries | Add a `version: 2` field to leaderboard entry JSON now; v1 entries can be flagged as suspect if `correctFlags > minesInZone` |
-| Static `_removedMines` in `GameEngine` exposed via `removedMinePositions` getter | Mine positions could theoretically be read from memory during active session | Never expose `_removedMines` to analytics, leaderboard, or any serialized output visible in logs |
-| RevenueCat placeholder API keys committed to repo | App Store rejection; inability to process subscriptions; if real keys are later added without rotating, they may be leaked via git history | Use `dart-define` or CI secrets injection; add a pre-commit hook that rejects commits containing `YOUR_REVENUECAT` strings |
-| Challenge completion validated only client-side | Any player with root access or memory editor can set `player.correctFlags` directly | For leaderboard submissions, add a server-side sanity check via Firebase Function: reject entries where `correctFlags > max_mines_possible_for_zone` |
+| Hive writes in cascade cell loop (achievement updates) | Frame drop on Zone 1 large-area reveals; Hive contention errors | Call achievement updates once per cascade event, not per cell | Cascades of 20+ cells on mid-range Android (2GB RAM) |
+| Animating each cell with its own `AnimationController` | Memory spike; controller leak if widget rebuilt mid-cascade | Drive all cell animations from a single parent `AnimationController` with staggered intervals | Cascades of 50+ cells |
+| AudioPlayer pool not pre-warmed | First SFX has 100-300ms latency on Android (MediaPlayer init) | Call `audioPlayer.setSource(AssetSource(...))` at app start for common SFX | First cell reveal of every session |
+| Share card render at 2x pixel ratio on high-DPI devices | Render takes 500ms+ on older devices; blocks UI thread | Render off main isolate or cap pixel ratio at 1.5x for sharing | iPhone 14 Pro and newer (3x pixel ratio) |
+| Tutorial overlay redraws on every `GameState` emission | Tutorial card rebuilds 60fps during active gameplay even when static | Wrap tutorial overlay in `BlocSelector` that only rebuilds on `tutorialActive` changes | Permanent jank during any tutorial step |
 
 ---
 
@@ -199,23 +270,30 @@ Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (mag
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| Cell opening silently rejected (no feedback) when player taps unreachable cell | Player thinks the game is frozen or unresponsive | Show a brief shake animation or tooltip: "Expand from your current area" when a cell is blocked by the reachability check |
-| Biome-cleared popup appears for Zone 0 (Grasslands) on the first zone transition | Anticlimactic; grasslands are the starting point, not an achievement | Only show the biome-cleared popup for zones 2+ (Dustlands onward); grassland clearing is implicit |
-| Scanner power-up auto-flags mines — those flags increment `correctFlags` | After the exploit fix, Scanner-placed flags should count toward `correctFlags` challenges; if the deduplication set doesn't include Scanner-flagged cells, Scanner becomes free challenge progress | Treat Scanner-flagged cells the same as manually-flagged cells in the deduplication set |
-| Skin contrast fix changes colors without changelogs | Players who preferred the old look feel surprised; premium purchasers may feel cheated | Add a "What's New" note in the update changelog: "Improved color contrast on X, Y, Z skins for better visibility" |
-| Achievement unlock notifications fire for achievements that were already unlocked before the expansion | Players get "Achievement unlocked" toasts for achievements they completed weeks ago | Guard `unlockAchievement` with `if (achievement.isUnlocked) return` before emitting any notification |
+| Combo counter resets on mine hit during cascade in progress | Player sees combo x12 then x0 simultaneously — confusing | Only show combo if cascade completed without a mine; clear combo on detonation with a "COMBO BROKEN" flash |
+| Audio SFX plays during tutorial overlay (reveals happen off-screen) | Disorienting — sound without visible cause | Mute SFX when `tutorialActive == true`; only play tutorial-specific sounds |
+| Rewarded ad shown for "undo" but mine was in hardcore mode (1 HP = instant death) | Player watches full 30s ad and then gets told undo is unavailable in hardcore | Hide undo button entirely in hardcore mode; check `isHardcoreMode` before showing undo option |
+| Share card generates while ad interstitial is showing | Share sheet and ad overlay compete for full-screen | Gate share action behind ad completion or show share only from run summary screen (after ads) |
+| Interactive tutorial locks the game indefinitely if BLoC emits unexpected state mid-tutorial | Tutorial stuck on "tap this cell" — cell already revealed by cascade | Add a timeout (5s) or a "skip" escape hatch to every tutorial step that expects specific player input |
+| Streak reward notification fires but reward (coins) not credited before save | Player sees "+50 coins!" toast, closes app, reopens — coins not there | Await coin credit (`_coinsSource.addCoins(...)`) before emitting the toast state |
 
 ---
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Flag exploit fix:** Verify the `Set<String>` deduplication also covers Scanner-auto-flagged cells, not just manual flags — test the Scanner power-up path.
-- [ ] **Reachability enforcement:** Verify cascade reveals are *exempt* from `_isCellReachable` — open an empty Zone 1 cell and confirm flood-fill still propagates beyond 5 cells from spawn.
-- [ ] **Chunk generation improvement:** Verify that in-progress saves loaded after the algorithm change do not produce mine-count mismatches at chunk boundaries — run the game, save mid-Zone-2, update the app, reload, open adjacent unexplored cells.
-- [ ] **Achievement expansion:** Verify existing unlocked achievements remain unlocked after adding 15+ new achievements — simulate an existing player save in test.
-- [ ] **Power-up state machine fix:** Verify all 7 power-up types × 7 interrupt scenarios are covered — not just Scanner → Heal.
-- [ ] **Skin contrast fix:** Verify the magnet-boost overlay color in `cell_widget.dart` is updated, not just the `cell_skin.dart` palette — the rendering layer is where the magnet visibility bug actually lives.
-- [ ] **Biome-cleared popup:** Verify the popup does not fire mid-game for already-cleared zones on app resume (state is not reset on save load).
+- [ ] **Cascade animation:** BLoC emits `pendingRevealCells` but does NOT drive timing — verify `Future.delayed` is absent from all BLoC event handlers.
+- [ ] **Combo counter persistence:** Confirm `comboCount` is in `PlayerState` and appears in `GameSaveDataSource.saveGame` serialization map with `?? 0` in `loadGame`.
+- [ ] **Audio SFX:** Verify `pubspec.yaml` lists all `audio/sfx_*.mp3` paths under `flutter.assets` — build fails (not runtime fails) on missing declarations.
+- [ ] **Ambient crossfade:** Trigger 3 rapid zone transitions (via dev mode) — confirm audio continues playing and no `MediaPlayer error` appears in logcat.
+- [ ] **Rewarded ad undo:** Simulate ad load failure (`onAdFailedToLoad`) — game must resume normally without the undo being applied.
+- [ ] **Rewarded ad undo in hardcore mode:** Confirm undo button is not visible in `isHardcoreMode == true` runs.
+- [ ] **Share card fonts:** Share a card on a fresh device (no font cache) — confirm game font (not system fallback) appears in the PNG.
+- [ ] **Share card icons:** Confirm Material icons render correctly on iOS (glyph lookup requires explicit font in detached tree).
+- [ ] **Tutorial input blocking:** While tutorial overlay is visible, tap board cells directly — confirm `RevealCell` events are NOT dispatched.
+- [ ] **Tutorial save isolation:** Confirm tutorial does not write a game save (no `saveGame` call during tutorial flow) — tutorial session must not overwrite an in-progress run.
+- [ ] **Achievement combo updates:** Confirm `_achievementsSource.updateProgress` for combo achievements is called once per cascade, not once per cell.
+- [ ] **Save compatibility:** Load a v1.1.0 save JSON (omit all v1.2.0 fields) — confirm `loadGame` returns a valid state without throwing.
+- [ ] **Streak rewards:** Confirm `_coinsSource.addCoins` is `await`ed before the reward toast state is emitted.
 
 ---
 
@@ -223,11 +301,13 @@ Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (mag
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Corrupted leaderboard from flag exploit | MEDIUM | Add `version` field to new entries; filter display of v1 entries with suspicious scores; no retroactive fix possible for old data |
-| In-progress saves broken by generation change | LOW | Detect version mismatch on load; show "Your saved run used an older map version and cannot be continued" dialog; offer fresh start with coins compensation |
-| Achievement progress wiped by ID/targetValue change | HIGH | Cannot recover progress for shipped builds; must ship a hotfix that re-reads `isUnlocked` from save before applying new `targetValue`; user communication required |
-| Power-up error overlay makes game unplayable | MEDIUM | Users can force-quit and lose run progress; fix must ship as hotfix; add state recovery: on next launch after crash, if save is in `activating` power-up phase, reset phase to `idle` |
-| Skin color change user backlash | LOW | Changelogs + opt-in "classic palette" option in settings (long-term); short-term: revert the hue changes, keep only the lightness/contrast adjustments |
+| BLoC animation deadlock (emit after close) | MEDIUM | Add `if (isClosed) return` guard before every post-delay emit; move all timing to widget layer going forward |
+| Save deleted by missing-field deserialization crash | HIGH | Cannot recover deleted save; ship hotfix with `?? default` for all new fields; display "Your saved run could not be loaded" instead of silent deletion |
+| Audio player pool exhausted (ambient) | LOW | Call `SoundService.dispose()` + reinitialize on next game start; auto-detected via `MediaPlayer error` in Crashlytics |
+| Share card produces wrong font | LOW | Fix font pre-loading; existing shares already sent are unrecoverable — no user impact unless shared publicly |
+| Tutorial infinite lock | LOW | Add a "Skip tutorial" button accessible at all times; ensure `tutorialActive` is cleared on `QuitRun` and `RetryRun` |
+| Rewarded ad double-loaded from multiple mine hits | LOW | Track a `_rewardedAdPending` boolean in `AdService`; reject `loadRewardedAd` if already pending |
+| Achievement updates fire 50x per cascade on slow device | MEDIUM | Batch achievement writes into a single `_save()` call; add debounce to Hive writes for achievement box |
 
 ---
 
@@ -235,24 +315,29 @@ Skin colors live in one file (`cell_skin.dart`) but power-up overlay colors (mag
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| Exploit fix creates new exploit (all 5 challenge types) | Flag exploit fix phase | Run exploit test for each `DailyChallengeType`; leaderboard smoke test |
-| Cascade breaks when reachability is enforced | Cell opening distance phase | Manual test: tap empty cell near spawn, verify cascade propagates beyond 5-cell radius |
-| Generation change breaks in-progress saves | Chunk generation improvement phase | Save mid-run, apply generation change, reload — no mine-count mismatches |
-| Achievement expansion drops progress for existing players | Achievement expansion phase | Migration test with full save of all unlocked achievements before adding new ones |
-| Power-up fix only patches one transition | Multi-boost fix phase | Full state machine test coverage before PR merge |
-| Skin fix misses the rendering layer | Skin contrast fix phase | Visual QA: activate magnet in red zone with each affected skin — confirm visibility |
-| Achievement unlock fires for already-unlocked achievements | Achievement expansion phase | Simulate upgrade: load existing save, verify no spurious unlock toasts |
+| BLoC driving animation timing | Cascade combo + reveal animation phase | Code review: no `Future.delayed` in BLoC event handlers |
+| Combo counter not persisted in PlayerState | Cascade combo phase | Save at combo x5, force-quit, resume — combo is x5 |
+| Audio assets missing from pubspec.yaml | Audio system phase (first commit) | `flutter build apk` fails if asset path is wrong |
+| Ambient player pool exhaustion on rapid zone transitions | Audio system phase | Dev cheat triggers 5 zone transitions in 10s; audio continues |
+| Rewarded ad lifecycle leak | Rewarded ad undo phase | Run profiler during ad show/dismiss cycle; `_pendingRewardedAd` disposed |
+| Share card font blank on fresh device | Share card phase | Test on device with cleared cache; PNG byte size check |
+| Tutorial board input not blocked | Interactive tutorial phase | Manual test: tap board while tutorial slide is shown |
+| New PlayerState fields break old saves | Every phase that adds PlayerState fields | Load v1.1.0 save JSON in deserialization unit test |
+| Achievement updates in cell loop | Cascade combo phase | Profile on mid-range Android; no frame drops on 50-cell cascade |
+| Streak reward coins not awaited before toast | Streak rewards wiring phase | Force-quit immediately after reward toast; reopen — coins are credited |
 
 ---
 
 ## Sources
 
-- Direct codebase audit: `lib/features/game/domain/engine/game_engine.dart`, `lib/features/game/presentation/bloc/game_bloc.dart`, `lib/features/achievements/data/datasources/achievements_local_datasource.dart`, `lib/features/daily_challenge/data/datasources/daily_challenge_local_datasource.dart`
-- `.planning/codebase/CONCERNS.md` — Fragile areas, critical bugs, and test coverage gaps (2026-03-24)
-- `.planning/PROJECT.md` — Active requirements and constraints (2026-03-24)
-- Known issue: `_defaultAchievements` merge logic in `getAchievements()` (observed pattern in source, not external reference)
-- Known issue: static `GameEngine._removedMines` shared state (observed in source)
+- Direct codebase analysis: `lib/features/game/presentation/bloc/game_bloc.dart` (lines 38-617), `lib/core/services/sound_service.dart`, `lib/core/services/ad_service.dart`, `lib/core/services/share_image_service.dart`, `lib/features/game/data/datasources/game_save_datasource.dart`, `lib/features/achievements/data/datasources/achievements_local_datasource.dart`, `lib/features/game/domain/entities/player_state.dart`
+- `.planning/PROJECT.md` — v1.2.0 milestone requirements and constraints (2026-03-26)
+- AudioPlayers 6 lifecycle: [Flutter AudioPlayers Error Guide](https://copyprogramming.com/howto/my-app-lost-connection-when-i-try-play-a-sound-using-audioplayers)
+- BLoC async emit: [emit after handler completes (felangel/bloc #2961)](https://github.com/felangel/bloc/issues/2961)
+- AdMob rewarded ad lifecycle: [Rewarded ads Flutter official docs](https://developers.google.com/admob/flutter/rewarded)
+- Off-screen widget rendering: [Capture Flutter Widgets Off Screen](https://gist.github.com/slightfoot/8eeadd8028c373df87f3a47bd4a35e36), [Flutter issue #40064](https://github.com/flutter/flutter/issues/40064)
+- Hive schema migration: [Hive migration issue #487](https://github.com/isar/hive/issues/487)
 
 ---
-*Pitfalls research for: MineCrawler — minesweeper/exploration mobile game, bug-fix and polish milestone*
-*Researched: 2026-03-24*
+*Pitfalls research for: MineCrawler v1.2.0 — cascade combo, audio, rewarded ad undo, share card, interactive tutorial*
+*Researched: 2026-03-26*

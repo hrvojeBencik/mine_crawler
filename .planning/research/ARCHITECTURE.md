@@ -1,381 +1,550 @@
 # Architecture Research
 
-**Domain:** Mobile minesweeper-exploration game (Flutter, Clean Architecture + BLoC)
-**Researched:** 2026-03-24
-**Confidence:** HIGH (based on direct codebase analysis)
+**Domain:** Flutter mobile game — v1.2.0 Engagement & Game Feel features
+**Researched:** 2026-03-26
+**Confidence:** HIGH (derived entirely from live codebase inspection)
 
 ---
 
-## Standard Architecture
+## Existing Architecture Snapshot
 
-### System Overview
+The codebase uses Clean Architecture with BLoC per feature. All new features must
+integrate within this frame. Nothing here requires a new architectural layer or
+external service.
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                       Presentation Layer                         │
-│  ┌──────────┐  ┌────────────────┐  ┌──────────┐  ┌──────────┐  │
-│  │ GamePage │  │AchievementsPage│  │DailyChall│  │Dashboard │  │
-│  └────┬─────┘  └───────┬────────┘  └────┬─────┘  └────┬─────┘  │
-│       │                │               │               │        │
-│  ┌────▼─────┐  ┌───────▼────────┐  ┌───▼──────┐       │        │
-│  │ GameBloc │  │AchievementsBloc│  │(no bloc) │       │        │
-│  └────┬─────┘  └───────┬────────┘  └──────────┘       │        │
-├───────┼────────────────┼──────────────────────────────┼─────────┤
-│                        Domain Layer                              │
-│  ┌────▼──────────────────────────────────────────┐    │        │
-│  │  GameEngine (pure Dart, static, deterministic)│    │        │
-│  │  generateChunk · revealCell · toggleFlag       │    │        │
-│  │  applyScannerPowerUp · applyMagnetPowerUp      │    │        │
-│  └────┬──────────────────────────────────────────┘    │        │
-│  ┌────▼──────────────────────────────────────────┐              │
-│  │  Entities: Board · Chunk · Cell · PlayerState │              │
-│  │            Achievement · BiomeConfig           │              │
-│  └────┬──────────────────────────────────────────┘              │
-├───────┼───────────────────────────────────────────────────────── ┤
-│                         Data Layer                               │
-│  ┌────▼───────────────┐  ┌────────────────────┐                 │
-│  │ GameSaveDataSource │  │AchievementsDataSrc │                 │
-│  │   (Hive)           │  │    (Hive)          │                 │
-│  └────────────────────┘  └────────────────────┘                 │
-│  ┌──────────────────────┐  ┌───────────────────┐                │
-│  │StatisticsDataSource  │  │DailyChallengeData │                │
-│  │    (Hive)            │  │    Source (Hive)  │                │
-│  └──────────────────────┘  └───────────────────┘                │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                        Presentation Layer                            │
+│  ┌──────────────┐  ┌──────────────┐  ┌─────────────────────────┐   │
+│  │  GamePage    │  │  GameBoard   │  │  Overlays / Sheets       │   │
+│  │  (StatefulW) │  │  (StatefulW) │  │  (RunOverSheet,         │   │
+│  │              │  │  direct draw │  │   BiomeClearedOverlay,  │   │
+│  │  BlocProvider│  │  via Canvas) │  │   StreakRewardPopup)    │   │
+│  └──────┬───────┘  └──────┬───────┘  └───────────┬─────────────┘   │
+│         │                 │                       │                  │
+├─────────┴─────────────────┴───────────────────────┴─────────────────┤
+│                       BLoC Layer                                     │
+│  ┌─────────────────────────────────────────────────────────────┐    │
+│  │  GameBloc  (injectable, @injectable — NOT lazySingleton)    │    │
+│  │  Events: RevealCell, ChordReveal, ToggleFlag, …             │    │
+│  │  State: GameState (Freezed) — board, player, overlayFlags   │    │
+│  └────────────────────────────┬────────────────────────────────┘    │
+│  ┌───────────────┐  ┌─────────┴──────────┐  ┌────────────────┐     │
+│  │ AchievementsB │  │ SubscriptionBloc   │  │  AuthBloc      │     │
+│  │ (@lazySingle) │  │  (@lazySingleton)  │  │ (@lazySingleton│     │
+│  └───────────────┘  └────────────────────┘  └────────────────┘     │
+├─────────────────────────────────────────────────────────────────────┤
+│                       Domain / Engine Layer                          │
+│  ┌───────────────────────────────────────────────────────────────┐  │
+│  │  GameEngine  (static utility — board gen, reveal, scoring)   │  │
+│  │  revealCell() → (newBoard, newPlayer, revealedCells, loot)   │  │
+│  │  Returns revealedCells: List<Cell> — length > 1 = cascade    │  │
+│  └───────────────────────────────────────────────────────────────┘  │
+│  ┌───────────────┐  ┌──────────────────────────────────────────┐    │
+│  │ PlayerState   │  │  Board / Cell / Chunk (all Freezed)      │    │
+│  │ streak, score │  │  CellState enum drives rendering          │    │
+│  └───────────────┘  └──────────────────────────────────────────┘    │
+├─────────────────────────────────────────────────────────────────────┤
+│                       Core Services Layer                            │
+│  ┌───────────────┐  ┌──────────────┐  ┌──────────────────────────┐  │
+│  │  SoundService │  │  AdService   │  │  ShareImageService       │  │
+│  │ @lazySingleton│  │ @lazySingleton│  │  static, no DI needed   │  │
+│  │  play(sound)  │  │ loadRewarded │  │  shareWidget(widget)     │  │
+│  │  playAmbient  │  │  (callback)  │  │  off-screen render→PNG  │  │
+│  └───────────────┘  └──────────────┘  └──────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────┤
+│                       Data Layer (Hive)                              │
+│  ┌─────────────────────────┐  ┌──────────────────────────────────┐  │
+│  │  hiveSettingsBox        │  │  hiveGameStateBox                │  │
+│  │  streak_rewards, skins, │  │  board, player, seed, flags      │  │
+│  │  haptic/sound enabled   │  │  (saved/loaded by GameSaveDS)    │  │
+│  └─────────────────────────┘  └──────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────┘
 ```
-
-### Component Responsibilities
-
-| Component | Responsibility | Communicates With |
-|-----------|---------------|-------------------|
-| `GameEngine` | Pure procedural generation, reveal logic, constraint enforcement, power-up math | No dependencies — takes inputs, returns outputs |
-| `GameBloc` | Mediates all in-game events, orchestrates engine calls, fires side effects (achievements, stats, challenges) | GameEngine, AchievementsLocalDataSource, StatisticsLocalDataSource, DailyChallengeLocalDataSource, LeaderboardRepository |
-| `AchievementsBloc` | Loads/displays achievement state; update writes happen directly from GameBloc | AchievementsRepository |
-| `AchievementsLocalDataSource` | Manages the static achievement definition list + per-ID progress overlay in Hive | Hive box |
-| `DailyChallengePool / WeeklyChallengePool` | Pure domain data — challenge definitions, deterministic day selection | Nothing (static data) |
-| `BiomeConfig` | Zone-to-biome mapping, mine density, loot rates, visual colors | Nothing (static data) |
-| `GameState` | Freezed snapshot of all in-game state including targeting mode, overlay flags, player stats | Immutable — emitted by GameBloc |
 
 ---
 
-## Architectural Patterns for This Milestone
+## Feature Integration Map
 
-### Pattern 1: GameEngine as Pure Function Boundary
+Each new v1.2.0 feature mapped to where it slots in the existing architecture.
 
-**What:** All game rule changes (chunk generation smoothing, distance enforcement) belong in `GameEngine` as static pure functions. `GameBloc` calls them and interprets results.
+### 1. Cascade Combo Counter + Sequential Reveal Animation
 
-**When to use:** Any logic that manipulates `Board`, `Chunk`, `Cell`, or `PlayerState` deterministically.
+**What already exists:**
+- `GameEngine.revealCell()` returns `List<Cell> revealedCells`. Length > 1 means cascade.
+- `_emitSafeReveal()` in `GameBloc` already checks `revealedCells.length > 1` to play `GameSound.cascadeReveal`.
+- `PlayerState` has `streak` (consecutive safe reveals) but no `cascadeSize` or `comboCount`.
 
-**Trade-offs:** Keeps domain logic testable in isolation; adding state to GameEngine (as a class instance) would break this and should be avoided.
+**What is missing:**
+- `GameState` has no field to broadcast cascade size to the presentation layer.
+- `GameBoard` has no sequential reveal animation — all cells in a cascade reveal simultaneously.
+- No escalating visual feedback (counter badge, screen flash).
 
-**Build implication:** Chunk generation smoothing lives entirely in `GameEngine._generateMineMap`. No BLoC changes needed for the generation algorithm itself.
+**Integration points:**
 
-**Example — noise-smoothed biome edge (where to add):**
+| Component | Change Type | What Changes |
+|-----------|-------------|--------------|
+| `GameState` | MODIFY | Add `@Default(0) int lastCascadeSize` — populated in `_emitSafeReveal` |
+| `GameBloc._emitSafeReveal` | MODIFY | Set `lastCascadeSize = revealedCells.length` when > 1; reset to 0 otherwise |
+| `GameBoard` (presentation) | MODIFY | Listen on `lastCascadeSize` via `BlocSelector`; stagger `CellWidget` reveal using `AnimationController` + indexed `Interval` |
+| `CascadeComboOverlay` (new widget) | NEW | Positioned inside `GamePage` Stack; shows escalating badge (x5, x10, x20) driven by `lastCascadeSize` |
+| `SoundService.play` | MODIFY | Add escalating audio calls inside `_emitSafeReveal` based on cascade size tiers (5-9, 10-19, 20+) |
+
+**Data flow:**
+```
+User tap
+  → GameBloc.RevealCell
+  → GameEngine.revealCell() → revealedCells (List<Cell>)
+  → _emitSafeReveal() → emit(state.copyWith(lastCascadeSize: n))
+  → GameBoard BlocSelector rebuilds → stagger animation over revealedCells
+  → CascadeComboOverlay BlocSelector shows badge if n >= threshold
+```
+
+**Key constraint:** `GameBoard` manages its own local animation state using
+`TickerProviderStateMixin`. The stagger must be driven by a local
+`AnimationController` triggered when `lastCascadeSize` changes — not by emitting
+one state per cell (which would flood the BLoC stream).
+
+---
+
+### 2. Audio System Completion (SFX + Biome Ambient Tracks)
+
+**What already exists:**
+- `SoundService` (`@lazySingleton`) has the full `GameSound` enum and `BiomeTrack` enum — all hooks are defined.
+- Every game event already calls `_soundService.play(GameSound.xyz)` in `GameBloc`.
+- `playBiomeAmbient(zone)` is wired to zone transitions in `GameBloc._emitSafeReveal`.
+- The `play()` method currently only fires haptics — no audio file playback yet.
+- `_ambientPlayer` (AudioPlayer) is initialized but `AssetSource` paths are defined; only the audio files are missing from `assets/audio/`.
+
+**What is missing:**
+- Audio `.mp3`/`.ogg` files in `assets/audio/` (both SFX and ambient).
+- `play()` method needs `AudioPlayer` instance(s) for SFX (currently haptics-only).
+- `pubspec.yaml` asset declaration for `assets/audio/`.
+
+**Integration points:**
+
+| Component | Change Type | What Changes |
+|-----------|-------------|--------------|
+| `SoundService.play()` | MODIFY | Add per-sound `AudioPlayer.play(AssetSource(...))` calls alongside existing haptics |
+| `SoundService` | MODIFY | Add a pool of short-lived `AudioPlayer` instances for SFX (or use `AudioPool` from audioplayers for low-latency) |
+| `assets/audio/` | NEW | SFX files (cellReveal, mineExplosion, streakMilestone, etc.) + 6 ambient loops |
+| `pubspec.yaml` | MODIFY | Add `- assets/audio/` under flutter.assets |
+
+**No BLoC changes required.** All call sites already exist. This is a pure service-layer completion.
+
+**AudioPool vs multiple AudioPlayer:**
+Use `AudioPool` (audioplayers package) for high-frequency SFX like `cellReveal` and
+`cascadeReveal` to avoid AudioPlayer object creation overhead. Single `_ambientPlayer`
+already exists and is correct for looping ambient.
+
+---
+
+### 3. Streak Rewards — BLoC + Game Integration
+
+**What already exists:**
+- `StreakReward` entity (plain Dart class, not Freezed) with hardcoded `all` list.
+- `StreakRewardsLocalDataSource` (`@lazySingleton`) — `getClaimedRewards()`, `claimReward()`, `isRewardClaimed()`.
+- `StreakRewardPopup` widget — receives `StreakReward` + `onClaim` callback. Fully implemented visually.
+- No repository, no BLoC, no domain interface. The data layer exists but nothing consumes it from the game loop.
+
+**What is missing:**
+- `StreakRewardsRepository` interface (domain layer).
+- `StreakRewardsRepositoryImpl` (data layer).
+- `StreakRewardsBloc` (or simpler: `StreakRewardsCubit`) — loads claimed state, exposes claim action.
+- Wiring into `GameBloc` — `GameBloc` does not inject `StreakRewardsLocalDataSource` and never checks streak milestones.
+- `GamePage` overlay integration — `StreakRewardPopup` is never shown from `GamePage`.
+- Reward effect application (e.g., "start with Scanner" at 3 days, "+10% score" at 30 days) in `GameEngine` or `GameBloc._onStartRun`.
+
+**Integration points:**
+
+| Component | Change Type | What Changes |
+|-----------|-------------|--------------|
+| `streak_rewards/domain/repositories/streak_rewards_repository.dart` | NEW | Interface: `getClaimedDays()`, `claimReward(int days)`, `getDailyStreak()` |
+| `streak_rewards/data/repositories/streak_rewards_repository_impl.dart` | NEW | Wraps `StreakRewardsLocalDataSource` + delegates streak day reads to `DailyChallengeLocalDataSource` |
+| `streak_rewards/presentation/bloc/streak_rewards_cubit.dart` | NEW | State: `{Set<int> claimed, int currentStreak, StreakReward? pendingReward}`; loads on app start; `claimReward()` action |
+| `GameBloc._onStartRun` | MODIFY | Inject `StreakRewardsCubit` (or `StreakRewardsRepository`) → apply active reward bonuses to `PlayerState` (extra power-up, score multiplier) |
+| `GamePage` (or `DashboardPage` home tab) | MODIFY | Add `BlocListener` on `StreakRewardsCubit` → show `StreakRewardPopup` when `pendingReward != null` |
+| `app.dart` or `di.dart` | MODIFY | Register `StreakRewardsCubit` as `@lazySingleton` via Injectable |
+
+**Streak source:** Daily streak count lives in `DailyChallengeLocalDataSource`. The
+repository impl must query that datasource — avoid duplicating streak tracking.
+
+**Reward effect architecture:**
+- `StreakReward.requiredDays == 3` → inject `PowerUp(type: PowerUpType.scanner)` into `PlayerState.powerUps` at run start.
+- `StreakReward.requiredDays == 30` → pass `scoreMultiplierBonus: 0.10` into `GameEngine` score calculation.
+- Keep reward logic in `GameBloc._onStartRun`, not in `GameEngine` (engine stays pure/stateless).
+
+---
+
+### 4. Share-Your-Run Card Generation
+
+**What already exists:**
+- `ShareCard` widget — complete 1080x1080 off-screen widget, takes `RunSummary` + optional `DailyChallengeGoal` + `dailyStreak`.
+- `ShareImageService.shareWidget()` — renders a widget off-screen to PNG and shares via `share_plus`. Fully implemented.
+- `RunOverSheet` — already imports both, and has share button logic skeleton.
+
+**What is missing:**
+- `RunOverSheet` imports `ShareImageService` and `ShareCard`, but the share button wiring to actually call `ShareImageService.shareWidget(ShareCard(...))` needs confirming.
+- The `dailyStreak` field in `ShareCard` is passed as 0 by default — needs to be read from `DailyChallengeLocalDataSource` at share time.
+
+**Integration points:**
+
+| Component | Change Type | What Changes |
+|-----------|-------------|--------------|
+| `RunOverSheet` share button | MODIFY/VERIFY | Wire up the share button: call `ShareImageService.shareWidget(ShareCard(summary: _summary, dailyChallengeGoal: goal, dailyStreak: streak))` with streak read from `DailyChallengeLocalDataSource` |
+| `RunOverSheet` constructor | MODIFY | Accept `int dailyStreak` parameter (passed from `GamePage` BlocBuilder) |
+| `GamePage` | MODIFY | Pass `dailyStreak` from `DailyChallengeLocalDataSource` when building `RunOverSheet` |
+
+**This feature is ~80% built.** Primary work is verifying the share button is wired and
+passing the streak value through.
+
+---
+
+### 5. Rewarded Ads for Undo (Second Chance)
+
+**What already exists:**
+- `AdService.loadRewardedAd({onRewarded, onFailed})` — fully implemented.
+- `GameState.canContinue` and `GameState.continueCount` — already in state.
+- `GameEvent.continuePlaying()` — handler exists in `GameBloc`.
+- `RunOverSheet` receives `canContinue: bool` and `onContinue: VoidCallback` — the "Continue" ad button UI is already present.
+- `_isLoadingAd` state in `RunOverSheet` manages the loading spinner.
+
+**What is missing:**
+- The `onContinue` callback in `RunOverSheet` needs to call `AdService.loadRewardedAd` and on reward fire `GameBloc.add(ContinuePlaying())`. This wiring needs to be verified/completed.
+- The undo mechanic itself: `ContinuePlaying` handler in `GameBloc` must restore the board to pre-detonation state. This requires storing a "last safe board snapshot" in `GameState`.
+
+**Integration points:**
+
+| Component | Change Type | What Changes |
+|-----------|-------------|--------------|
+| `GameState` | MODIFY | Add `Board? preMineBoard` — snapshot stored just before detonation in `_handleDetonation` |
+| `GameBloc._handleDetonation` | MODIFY | Before emitting run-over state, save `state.board` as `preMineBoard` in new state |
+| `GameBloc._onContinuePlaying` | MODIFY | Restore `preMineBoard` into `board`, clear detonation overlay, resume play |
+| `RunOverSheet._onContinuePressed` | MODIFY/VERIFY | Call `_adService.loadRewardedAd(onRewarded: () => widget.onContinue(), onFailed: () => setState(() => _isLoadingAd = false))` |
+| `GamePage` BlocBuilder | MODIFY | Pass `canContinue: state.canContinue && state.continueCount < 1` (limit to 1 continue per run) |
+
+**Constraint:** `continueCount` already exists to limit continues. Cap at 1 per run
+to avoid abuse. The rewarded ad path in `AdService` is already wired; `RunOverSheet`
+just needs to call it.
+
+---
+
+### 6. Interactive Tutorial Replacing Onboarding Slides
+
+**What already exists:**
+- `OnboardingPage` — static slide-based intro (3 slides). `@RoutePage`, invoked from router.
+- `GameOnboardingOverlay` — in-game slide overlay that shows on run 1 (tutorial ID 1) and hardcore run (ID 2). Fully implemented, slides in from bottom.
+- `TutorialOverlay` — in-game contextual overlay for 7 tutorial IDs (streak at 5, first loot, zone 2, fog, hot cells, shadow mines). Triggered contextually. Fully implemented.
+- `OnboardingLocalDataSource` — `hasCompletedTutorial(id)`, `markTutorialCompleted(id)`, `hasSeenLoot(name)`, `markLootSeen(name)`.
+
+**What "interactive tutorial replacing onboarding slides" means:**
+The current `OnboardingPage` is a pre-game static slideshow shown before the first run.
+The `GameOnboardingOverlay` and `TutorialOverlay` are already interactive in-game
+tutorials. The goal is to replace the static `OnboardingPage` with an in-game experience
+— letting the player learn by doing on their first run.
+
+**Recommended approach (minimal-change, maximum payoff):**
+Delete `OnboardingPage` route. Change `SplashPage` routing logic to skip the standalone
+onboarding screen entirely. `GameOnboardingOverlay` already shows on the first run as a
+bottom-sheet overlay over a live game — this is the more engaging experience. The
+`TutorialOverlay` handles all further contextual hints (streak, loot, biomes, etc.).
+
+**Integration points:**
+
+| Component | Change Type | What Changes |
+|-----------|-------------|--------------|
+| `OnboardingPage` | MODIFY or REMOVE | Replace body with an immediate `context.router.replace(DashboardRoute())` — or delete file |
+| `SplashPage` routing | MODIFY | Remove `OnboardingRoute` branch; always route new users to `DashboardRoute` |
+| `router.dart` | MODIFY | Remove `OnboardingRoute` if page is deleted |
+| `GameOnboardingOverlay` | MODIFY (optional) | Add a "tap this cell" interactive step for tutorial step 1 to make it truly action-driven |
+| `TutorialOverlay` | EXTEND (optional) | Add tutorial ID 8 for cascade/combo mechanics to support new v1.2.0 feedback loop |
+
+---
+
+## Component Ownership Summary
+
+| New Component | Layer | Feature | New or Modified |
+|---------------|-------|---------|-----------------|
+| `GameState.lastCascadeSize` | Domain (state) | Cascade combo | MODIFY |
+| `CascadeComboOverlay` widget | Presentation | Cascade combo | NEW |
+| `GameBoard` stagger animation | Presentation | Sequential reveal | MODIFY |
+| Audio files in `assets/audio/` | Assets | Audio system | NEW |
+| `SoundService.play()` SFX calls | Core service | Audio system | MODIFY |
+| `StreakRewardsRepository` interface | Domain | Streak rewards | NEW |
+| `StreakRewardsRepositoryImpl` | Data | Streak rewards | NEW |
+| `StreakRewardsCubit` + state | Presentation/BLoC | Streak rewards | NEW |
+| `GameBloc._onStartRun` reward bonuses | Presentation/BLoC | Streak rewards | MODIFY |
+| `RunOverSheet` share wiring | Presentation | Share card | MODIFY |
+| `GameState.preMineBoard` | Domain (state) | Rewarded undo | MODIFY |
+| `GameBloc._handleDetonation` snapshot | BLoC | Rewarded undo | MODIFY |
+| `GameBloc._onContinuePlaying` restore | BLoC | Rewarded undo | MODIFY |
+| `OnboardingPage` removal | Presentation | Tutorial | MODIFY/REMOVE |
+| `SplashPage` routing adjustment | Presentation | Tutorial | MODIFY |
+
+---
+
+## Recommended Project Structure Additions
+
+Additions only — existing structure unchanged.
+
+```
+lib/
+  features/
+    streak_rewards/
+      domain/
+        repositories/
+          streak_rewards_repository.dart         [NEW]
+      data/
+        repositories/
+          streak_rewards_repository_impl.dart    [NEW]
+      presentation/
+        bloc/
+          streak_rewards_cubit.dart              [NEW]
+          streak_rewards_state.dart              [NEW]
+        widgets/
+          streak_reward_popup.dart               [EXISTS]
+    game/
+      presentation/
+        widgets/
+          cascade_combo_overlay.dart             [NEW]
+  core/
+    services/
+      sound_service.dart                         [MODIFY — add SFX playback]
+
+assets/
+  audio/
+    cellReveal.mp3                               [NEW]
+    cascadeReveal.mp3                            [NEW]
+    mineExplosion.mp3                            [NEW]
+    streakMilestone.mp3                          [NEW]
+    lootPickup.mp3                               [NEW]
+    powerUpActivate.mp3                          [NEW]
+    achievement.mp3                              [NEW]
+    buttonTap.mp3                                [NEW]
+    ambient_grasslands.mp3                       [NEW]
+    ambient_dustlands.mp3                        [NEW]
+    ambient_crystal.mp3                          [NEW]
+    ambient_magma.mp3                            [NEW]
+    ambient_abyss.mp3                            [NEW]
+    ambient_deep_abyss.mp3                       [NEW]
+```
+
+---
+
+## Data Flow: Critical Paths
+
+### Cascade Combo Flow
+```
+RevealCell event
+  → GameEngine.revealCell() → revealedCells: List<Cell>
+  → GameBloc._emitSafeReveal()
+  → emit(state.copyWith(lastCascadeSize: revealedCells.length))
+  → GameBoard BlocSelector(lastCascadeSize) triggers stagger animation
+  → CascadeComboOverlay BlocSelector(lastCascadeSize) shows badge
+  → SoundService.play(cascadeReveal) [already called; extend with escalating tier]
+```
+
+### Rewarded Undo Flow
+```
+Mine detonated
+  → GameBloc._handleDetonation()
+  → emit(state.copyWith(preMineBoard: state.board, status: runOver, canContinue: true))
+  → RunOverSheet shows with "Continue" button visible
+  → User taps Continue
+  → AdService.loadRewardedAd(onRewarded: () => add(ContinuePlaying()))
+  → GameBloc._onContinuePlaying()
+  → emit(state.copyWith(board: state.preMineBoard, status: playing, canContinue: false))
+```
+
+### Streak Reward Flow
+```
+App start / DashboardPage
+  → StreakRewardsCubit.load()
+  → reads DailyChallengeLocalDataSource.getStreak()
+  → reads StreakRewardsLocalDataSource.getClaimedRewards()
+  → computes pendingReward (first unclaimed reward with threshold met)
+  → emit(StreakRewardsState(pendingReward: reward))
+  → DashboardPage BlocListener shows StreakRewardPopup
+  → User claims → StreakRewardsCubit.claimReward() → clears pendingReward
+```
+
+---
+
+## Architectural Patterns to Follow
+
+### Pattern 1: BLoC state fields for overlay coordination
+
+**What:** New overlay states (cascade badge, tutorial steps) go as fields in `GameState`,
+not as separate streams or widget `setState` calls. Existing pattern: `showMineHitOverlay`,
+`showZoneTransition`, `showBiomeCleared` are all boolean/int flags in `GameState`.
+
+**When to use:** Any transient UI that the game board must coordinate with (timing, z-ordering).
+Use `BlocSelector` to rebuild only the overlay widget, not the full `GamePage` tree.
+
+**Example (cascade):**
 ```dart
-// lib/features/game/domain/engine/game_engine.dart
-// Inside _generateMineMap, after Phase 1 (mine placement):
+// GameState addition
+@Default(0) int lastCascadeSize,
 
-// Phase 1.5: Cellular automaton smoothing pass
-// For each mine cell, count mine neighbors. Remove isolated mines (< 2 neighbors),
-// fill in dense clusters. Run 1-2 passes for organic edges.
-static List<List<bool>> _smoothMineMap(
-  List<List<bool>> mines,
-  int chunkX,
-  int chunkY,
-) {
-  // 1-2 cellular automaton passes using neighbor counts
-  // Does not need to re-check biome — operates on already-placed mines
+// CascadeComboOverlay widget
+BlocSelector<GameBloc, GameState, int>(
+  selector: (s) => s.lastCascadeSize,
+  builder: (context, size) => size >= 5
+      ? CascadeComboWidget(count: size)
+      : const SizedBox.shrink(),
+)
+```
+
+### Pattern 2: Local AnimationController for high-frequency rendering
+
+**What:** `GameBoard` already uses local `AnimationController` + `ValueNotifier` for shimmer
+(15fps), highlight, and viewport (60fps) to avoid flooding the BLoC with state updates.
+Cascade stagger animation must follow this pattern.
+
+**When to use:** Any animation driven by frequent or continuous input (cell animations,
+viewport panning). Never emit one BLoC state per frame or per cell.
+
+**Example:**
+```dart
+// In _GameBoardState — trigger stagger when cascade size changes
+void _onCascadeSizeChanged(int cascadeSize, List<Cell> cells) {
+  _staggerController.reset();
+  _staggeredCells = cells;
+  if (cascadeSize > 1) _staggerController.forward();
 }
 ```
 
----
+### Pattern 3: Cubit for non-event-sourced features
 
-### Pattern 2: BLoC as Constraint Gate
+**What:** `StreakRewardsCubit` (not full BLoC) because streak rewards have no complex
+event chain — just load state and claim. The project uses BLoC for game events, but
+`Cubit` is appropriate for simpler state machines.
 
-**What:** Behavioral constraints (cell opening distance, boost combo validation) are checked inside `GameBloc` event handlers before delegating to `GameEngine`. `GameEngine` performs the action; `GameBloc` decides whether to allow it.
+**When to use:** Feature state is simple (load once, one mutation action). No event
+history needed.
 
-**When to use:** Any rule that depends on current `GameState` context — active targeting mode, `player.deepestZone`, revealed cell positions.
+### Pattern 4: Injectable singleton for services, @injectable for BLoCs
 
-**Trade-offs:** BLoC guard logic is harder to unit test than pure engine functions. Keep guards thin (boolean predicate → early return), push complex computation into engine helpers.
+**What:** Services (`SoundService`, `AdService`, `StreakRewardsLocalDataSource`) are
+`@lazySingleton`. `GameBloc` is `@injectable` (created fresh per game route). `StreakRewardsCubit`
+should be `@lazySingleton` (lives for the app session, not per route).
 
-**Current state of `_isCellReachable`:** Checks zone gating and 5x5 neighborhood adjacency. The new "max 5 cells from nearest opened cell" requirement is a tightening of this existing check — change the `dr/dc` loop range from `±2` to `±5` (or whatever the new radius is), or replace with a stricter Chebyshev/Euclidean distance limit.
-
-**Build implication:** The constraint lives in `_isCellReachable` in `GameBloc`. Both `_onRevealCell` and `_onToggleFlag` already call this guard — the fix propagates automatically.
-
-**Example — boost combo validation (where to add):**
-```dart
-// lib/features/game/presentation/bloc/game_bloc.dart
-// Inside _onActivatePowerUp, before the switch statement:
-
-// Guard: disallow activating a new targeting power-up while another is active
-if (state.targetingPowerUp != null && powerUp.type.requiresTargeting) {
-  // Emit error state or show toast — do NOT just silently drop the tap
-  emit(state.copyWith(boostErrorMessage: 'Complete or cancel current boost first'));
-  return;
-}
-```
-
----
-
-### Pattern 3: Achievement Progress Push from GameBloc
-
-**What:** `GameBloc` directly calls `_achievementsSource.updateProgress(id, value)` at run-end and at specific in-run milestones. It does not go through `AchievementsBloc` or a repository interface.
-
-**When to use:** All new achievement triggers follow this same pattern — add a call to `_recordRunEnd` or a relevant event handler, call `_achievementsSource.updateProgress(newId, value)`.
-
-**Trade-offs:** This tight coupling (GameBloc → AchievementsLocalDataSource directly) bypasses the repository layer but is already the established pattern in the codebase. Introducing a new use case layer here would be over-engineering for this milestone. Follow the existing pattern.
-
-**Build implication:** New achievements require two changes:
-1. Add `Achievement(id: 'new_id', ...)` to `_defaultAchievements` in `AchievementsLocalDataSource`
-2. Add `_achievementsSource.updateProgress('new_id', value)` call in the right `GameBloc` handler
-
-**Backward compatibility:** `getAchievements()` merges the static `_defaultAchievements` list with saved Hive data by ID. New achievements with no saved data default to `progress: 0, isUnlocked: false`. No migration needed — the pattern handles new entries automatically.
-
----
-
-### Pattern 4: Challenge Exploit Prevention via Atomic State
-
-**What:** The flag exploit (place/remove/place on same mine increments `correctFlags` multiple times) happens because `toggleFlag` in `GameEngine` increments/decrements based on current cell state — it does not track whether a specific cell has ever been flagged before. The fix requires tracking flagged-mine positions to prevent double-counting.
-
-**Where the fix lives:** Two options:
-
-**Option A — Track in PlayerState (preferred):** Add a `Set<String> flaggedMinePositions` to `PlayerState`. In `GameEngine.toggleFlag`, when placing a flag on a mine cell, only increment `correctFlags` if the position is NOT already in the set. On unflag, remove from set and decrement. This is deterministic and self-consistent.
-
-**Option B — Track per challenge type:** The challenge pool's `correctFlags` type could count distinct positions rather than net deltas. This requires the challenge tracking layer (in `GameBloc._challengeProgress`) to count distinct flagged positions, not cumulative increments.
-
-Option A is cleaner because it fixes both the achievement `flag_master` tracking AND the daily challenge tracking in one place.
-
-**Build implication:** `PlayerState` gets a new field (`flaggedMinePositions`). `GameEngine.toggleFlag` signature changes slightly. `GameSaveDataSource` must serialize/deserialize the new field (Hive box stores JSON of `PlayerState` — check how `PlayerState` is currently persisted before adding the field).
-
----
-
-### Pattern 5: Procedural Generation Smoothing
-
-**What:** The current chunk generation uses per-cell deterministic RNG — each cell independently decides if it has a mine based on its biome's `mineDensity`. This produces organic density transitions at biome boundaries but can still yield noisy, isolated single-mine clusters that create "squared" visual artifacts.
-
-**Smoothing approaches that fit the existing architecture:**
-
-1. **Cellular automaton post-pass (recommended):** After Phase 1 mine placement, run 1-2 passes: cells with fewer than N mine neighbors get their mine removed; cells surrounded by mines gain one. Operates on the already-generated mine grid, no new dependencies.
-
-2. **Perlin/simplex noise overlay:** Replace or supplement the `cellRng.nextDouble() < mineDensity` check with a value sampled from coherent noise. Adds organic large-scale structure but requires a Dart noise library (`dart_noise`, `fast_noise`) or an inline implementation.
-
-3. **Distance-weighted density blending:** Already partially present — per-cell biome uses `cellDistanceToSpawn`. Explicitly lerp `mineDensity` between biome thresholds rather than hard-switching at `getZoneForDistance` boundaries. Zero new dependencies.
-
-**Recommended approach:** Option 3 first (density lerp — minimal change, no new deps), then Option 1 (cellular automaton — pure Dart, no deps). Avoid Option 2 unless Options 1+3 are insufficient, because it adds a dependency and changes how the deterministic seed interacts with generation.
-
-**Build implication:** Changes are fully contained to `GameEngine._generateMineMap` and `GameEngine._hasMineAtGlobal` (which must stay consistent with generation for adjacent-mine counting). No BLoC changes.
-
----
-
-## Data Flow
-
-### In-Game Event Flow
-
-```
-User taps cell
-    ↓
-GamePage dispatches RevealCell(row, col) to GameBloc
-    ↓
-GameBloc._onRevealCell
-    ↓ (guard)
-_isCellReachable(row, col)  — zone gate + adjacency check
-    ↓ (pass)
-GameEngine.revealCell(board, player, row, col, seed)
-    ↓
-Returns (newBoard, newPlayer, revealedCells, pickedLoot)
-    ↓
-GameBloc checks: isDailyChallengeComplete? isWeeklyChallengeComplete?
-    ↓              achievement thresholds? zone transition? biome cleared?
-emit(GameState.copyWith(board: newBoard, player: newPlayer, ...))
-    ↓
-GamePage rebuilds via BlocBuilder
-```
-
-### Achievement Update Flow
-
-```
-GameBloc._recordRunEnd(summary, player)
-    ↓
-_achievementsSource.updateProgress('achievement_id', value)
-    ↓
-AchievementsLocalDataSource reads current list from Hive
-merges progress for matching ID, sets isUnlocked if progress >= targetValue
-writes JSON back to Hive
-    ↓
-AchievementsBloc.add(LoadAchievements) [called separately when needed]
-    ↓
-AchievementsPage rebuilds
-```
-
-### Challenge Progress Flow
-
-```
-Any game event (RevealCell, ToggleFlag)
-    ↓
-GameBloc handler updates PlayerState (cellsRevealed++, correctFlags±=1, etc.)
-    ↓
-_isDailyChallengeComplete(newPlayer)
-  → _challengeProgress(goal, player) — switches on DailyChallengeType
-    ↓ (complete)
-_createRunSummary → _recordRunEnd → emit(runOver)
-    ↓ (not complete)
-Normal emit(playing state)
-```
-
-### Chunk Generation Flow (current)
-
-```
-GameBloc._onRevealCell or _ensureChunksLoaded
-    ↓
-GameEngine.generateChunk(chunkX, chunkY, seed, spawnRow, spawnCol)
-    ↓
-_generateMineMap → per-cell deterministic RNG (seed ^ globalRow ^ globalCol)
-    → Phase 1: mine placement per cell biome
-    → Phase 2: cluster expansion
-    ↓
-Adjacent mine counts via _hasMineAtGlobal (uses _mineMapCache)
-    ↓
-Loot/hot cell placement (separate per-cell RNG salt)
-    ↓
-Returns Chunk with cells grid
-```
-
-**Smoothing inserts here — between Phase 2 and adjacent counting.**
-
----
-
-## Component Boundaries: What Talks to What
-
-| From | To | Via | Notes |
-|------|----|-----|-------|
-| `GameBloc` | `GameEngine` | Direct static call | No interface — GameEngine has no constructor |
-| `GameBloc` | `AchievementsLocalDataSource` | Direct (injected) | Bypasses repository layer by design |
-| `GameBloc` | `StatisticsLocalDataSource` | Direct (injected) | Same pattern |
-| `GameBloc` | `DailyChallengeLocalDataSource` | Direct (injected) | Same pattern |
-| `GameBloc` | `LeaderboardRepository` | Interface (injected) | Uses domain interface |
-| `AchievementsBloc` | `AchievementsRepository` | Interface (injected) | Proper layer separation |
-| `GamePage` | `GameBloc` | `BlocProvider.of` / `context.read` | Standard Flutter BLoC |
-| `AchievementsPage` | `AchievementsBloc` | `BlocProvider.of` | Standard Flutter BLoC |
-| `GameBloc` | `SoundService`, `AnalyticsService`, `AdService` | Direct (injected core services) | Platform services from `lib/core/services/` |
-
-**Cross-feature boundary rule (existing pattern):** GameBloc directly accesses `AchievementsLocalDataSource` rather than going through `AchievementsBloc`. This is intentional — achievement updates happen in the game loop, not via UI events. New achievements must follow this pattern, not route through `AchievementsBloc`.
-
----
-
-## Suggested Build Order
-
-Dependencies between the milestone's features:
-
-```
-1. Chunk generation smoothing (GameEngine only — no BLoC changes)
-   └─ No dependencies. Can be done first or in parallel.
-
-2. Boost combo validation fix (GameBloc._onActivatePowerUp guard)
-   └─ Depends on: understanding current targetingPowerUp state shape (already read).
-   └─ Prerequisite for: nothing, but should be done before testing boosts.
-
-3. Cell opening distance enforcement (GameBloc._isCellReachable tightening)
-   └─ Depends on: nothing. Standalone BLoC change.
-   └─ Risk: changing from ±2 to ±5 neighborhood check changes feel significantly.
-      Verify the correct distance semantics with the user before implementing.
-
-4. Challenge exploit prevention (PlayerState + GameEngine.toggleFlag)
-   └─ Depends on: understanding how PlayerState is persisted (GameSaveDataSource).
-   └─ Must not break existing save/load — add field with @Default([]) so old saves work.
-
-5. Achievement expansion (AchievementsLocalDataSource + GameBloc._recordRunEnd)
-   └─ Depends on: understanding all existing achievement IDs (read — 24 total).
-   └─ Pattern is established; purely additive. Can be done at any point.
-
-6. Visual fixes (skin contrast, magnet visibility)
-   └─ Depends on: BiomeConfig colors, CellWidget rendering logic, app_colors.dart.
-   └─ No domain changes — UI layer only.
-
-7. Biome-cleared popup dialog
-   └─ Depends on: GameState.showBiomeCleared (already present), biome_cleared_overlay.dart.
-   └─ Dialog widget likely already exists (biome_cleared_overlay.dart in STRUCTURE.md).
-      Verify implementation completeness before building.
-```
+**When to use:** Follow the existing project pattern. Never make `GameBloc` a singleton.
 
 ---
 
 ## Anti-Patterns to Avoid
 
-### Anti-Pattern 1: Adding State to GameEngine
+### Anti-Pattern 1: Emitting state per revealed cell during cascades
 
-**What people do:** Make `GameEngine` a singleton or stateful class to cache board state or share noise generators.
+**What people do:** Emit a new `GameState` for each cell in a cascade to drive animations.
+**Why it's wrong:** A 20-cell cascade would emit 20 states in rapid succession, rebuilding
+the entire `BlocBuilder` tree and causing jank on mid-range devices.
+**Do this instead:** Emit once with `lastCascadeSize = N`, then let `GameBoard`'s local
+`AnimationController` handle the per-cell stagger using `Interval` curves.
 
-**Why it's wrong:** `GameEngine` is used as a pure static utility. `_removedMines` and `_mineMapCache` are the only static state, and they are managed explicitly. Adding instance state breaks the deterministic, testable contract.
+### Anti-Pattern 2: Adding streak day tracking to a new source
 
-**Do this instead:** Pass any needed context (seed, spawnRow, spawnCol) as function parameters. Cache at the BLoC/Board level, not in the engine.
+**What people do:** Create a new Hive key for daily streak in `StreakRewardsLocalDataSource`.
+**Why it's wrong:** `DailyChallengeLocalDataSource` already tracks the daily streak.
+Duplicating it creates divergence bugs (two counters that can get out of sync).
+**Do this instead:** `StreakRewardsRepositoryImpl` reads streak from `DailyChallengeLocalDataSource`.
+Single source of truth.
 
----
+### Anti-Pattern 3: Rendering ShareCard in the widget tree for capture
 
-### Anti-Pattern 2: Routing Achievement Updates Through AchievementsBloc
+**What people do:** Add `ShareCard` as a child widget (via `Offstage` or `Opacity: 0`)
+in `RunOverSheet`, then capture it with a `GlobalKey`.
+**Why it's wrong:** `ShareImageService` already builds its own render pipeline — it does
+not need the widget in the tree. Adding it to the tree adds unnecessary build cost.
+**Do this instead:** Call `ShareImageService.shareWidget(ShareCard(...))` directly; it
+creates its own `PipelineOwner` internally.
 
-**What people do:** When adding new achievements, dispatch `TrackAchievementProgress` event to `AchievementsBloc` from within `GameBloc`.
+### Anti-Pattern 4: Interactive tutorial as a separate route
 
-**Why it's wrong:** `AchievementsBloc` is injected into the widget tree as a global BLoC (via `MineCrawlerApp`). Dispatching events to it from `GameBloc` creates an inter-BLoC dependency that is hard to reason about and untestable in isolation.
-
-**Do this instead:** Call `_achievementsSource.updateProgress(id, value)` directly from `GameBloc`, as all existing achievements do. `AchievementsBloc.add(LoadAchievements())` is only needed when navigating to the achievements screen, not during gameplay.
-
----
-
-### Anti-Pattern 3: Modifying Achievement Definitions by Index
-
-**What people do:** Add new achievements to `_defaultAchievements` list in `AchievementsLocalDataSource` at positions other than the end, or remove existing entries.
-
-**Why it's wrong:** `getAchievements()` merges by `id`, not by index position. Inserting in the middle is safe. However, removing or renaming an existing `id` will cause existing users to lose progress for that achievement — Hive still has the old progress data but the definition no longer exists in `_defaultAchievements`.
-
-**Do this instead:** Only add new entries. Never remove or rename existing `id` values. If an achievement needs to change description, update only the display fields (`title`, `description`, `iconName`), not `id` or `targetValue`.
-
----
-
-### Anti-Pattern 4: Changing Generation Salts
-
-**What people do:** Modify the per-cell RNG seed formula (e.g., `seed ^ (globalRow * 73856093) ^ (globalCol * 19349663)`) to fix noise patterns.
-
-**Why it's wrong:** The seed formula is the deterministic contract for all existing saved games. Changing it regenerates the entire map for any player with a saved game in progress — mines are now in different positions. Players with a saved game that relied on a specific board layout will hit an unexpected mine.
-
-**Do this instead:** Add a new smoothing pass (cellular automaton or density lerp) that operates on the already-generated mine map, rather than changing the initial placement formula. The post-pass runs after `_generateMineMap` and produces consistent results given the same input grid.
+**What people do:** Create a new `TutorialGameRoute` with a locked-down board and scripted steps.
+**Why it's wrong:** Complex to maintain (separate route, locked board state, tutorial
+completion routing). The existing `GameOnboardingOverlay` already achieves the same UX
+as an in-game overlay.
+**Do this instead:** Remove `OnboardingPage` and rely on `GameOnboardingOverlay` (shows
+on first run) + `TutorialOverlay` (contextual triggers). The player learns by playing.
 
 ---
 
-## Integration Points
+## Build Order (Dependency-aware)
 
-### External Services (unchanged by this milestone)
+Features ordered by dependency. Each phase can start only when prior dependencies are stable.
 
-| Service | Integration | Notes |
-|---------|-------------|-------|
-| Hive | Direct box access via datasources | All local state; no schema changes for most fixes except PlayerState |
-| Firebase Analytics | `AnalyticsService.logEvent()` | Log new achievement unlocks; no structural change |
-| Firebase Crashlytics | Automatic crash reporting | No changes needed |
-| RevenueCat | `SubscriptionBloc` | Not affected by this milestone |
+```
+Phase 1 — Audio system (no deps on new code; pure asset + service completion)
+  → Add audio files to assets/audio/
+  → Modify SoundService.play() to call AudioPlayer
+  → Ship: all existing GameBloc call sites immediately get audio
 
-### Internal Boundaries Affected by This Milestone
+Phase 2 — Cascade combo (depends on: audio system for escalating sounds)
+  → Add lastCascadeSize to GameState
+  → Modify _emitSafeReveal in GameBloc
+  → Add CascadeComboOverlay widget
+  → Add stagger animation to GameBoard
 
-| Boundary | Change | Risk |
-|----------|--------|------|
-| `GameEngine._generateMineMap` | Add smoothing post-pass | Must not change RNG salts; post-pass is safe |
-| `GameBloc._isCellReachable` | Tighten adjacency radius | May feel restrictive; validate radius value |
-| `GameBloc._onActivatePowerUp` | Add combo guard, emit error state | `GameState` may need new `boostErrorMessage` field |
-| `PlayerState` + `GameEngine.toggleFlag` | Add `flaggedMinePositions` tracking | Must use `@Default([])` for save compat |
-| `AchievementsLocalDataSource._defaultAchievements` | Append new entries | Purely additive; zero risk |
-| `GameBloc._recordRunEnd` | Add `updateProgress` calls for new achievement IDs | Additive; test for off-by-one in threshold values |
+Phase 3 — Streak rewards BLoC (no deps on Phase 1-2; can run in parallel with Phase 2)
+  → Add StreakRewardsRepository interface + impl
+  → Add StreakRewardsCubit + state
+  → Wire into GameBloc._onStartRun for reward application
+  → Wire StreakRewardPopup display into DashboardPage or GamePage
+
+Phase 4 — Rewarded undo (depends on: GameState fields; can run in parallel with Phase 2-3)
+  → Add preMineBoard to GameState
+  → Modify _handleDetonation to snapshot board
+  → Modify _onContinuePlaying to restore board
+  → Verify RunOverSheet ad wiring
+
+Phase 5 — Share card (minimal — verify wiring only)
+  → Verify RunOverSheet share button calls ShareImageService
+  → Pass dailyStreak parameter through GamePage → RunOverSheet
+
+Phase 6 — Tutorial replacement (no technical deps; remove/simplify)
+  → Remove OnboardingPage route from router
+  → Adjust SplashPage routing
+  → Optionally add interactive step to GameOnboardingOverlay
+```
+
+---
+
+## Integration Boundaries
+
+| Boundary | Communication | Notes |
+|----------|---------------|-------|
+| `GameBloc` → `SoundService` | Direct method call (injected) | Already wired; Phase 1 is internal to SoundService only |
+| `GameBloc` → `StreakRewardsRepository` | Inject repository into GameBloc constructor | Prefer over injecting cubit into BLoC to avoid BLoC-reads-BLoC coupling |
+| `GameBoard` → `GameBloc` | `BlocSelector` + local `AnimationController` | Never add `BuildContext` reads inside animation callbacks |
+| `RunOverSheet` → `AdService` | `getIt<AdService>()` direct call | AdService is `@lazySingleton`, safe to call from widget |
+| `RunOverSheet` → `ShareImageService` | Static call `ShareImageService.shareWidget(...)` | No injection needed; already the pattern in the file |
+| `StreakRewardsCubit` → `DailyChallengeLocalDataSource` | Via `StreakRewardsRepositoryImpl` | Do not inject datasource directly into cubit |
+
+---
+
+## Confidence Assessment
+
+| Area | Level | Reason |
+|------|-------|--------|
+| Existing integration points | HIGH | Direct codebase inspection |
+| New component design | HIGH | Follows established patterns already in codebase |
+| Audio asset format | MEDIUM | MP3 works with audioplayers on both platforms; OGG is smaller but requires per-platform validation |
+| Rewarded ad undo UX | MEDIUM | `canContinue` + `continueCount` exists but board snapshot pattern is new to the codebase |
+| Tutorial replacement scope | MEDIUM | "Interactive tutorial" is ambiguous; low-effort interpretation (remove OnboardingPage) recommended to avoid scope creep |
 
 ---
 
 ## Sources
 
-- Direct analysis of `lib/features/game/domain/engine/game_engine.dart`
-- Direct analysis of `lib/features/game/presentation/bloc/game_bloc.dart`
-- Direct analysis of `lib/features/achievements/data/datasources/achievements_local_datasource.dart`
-- Direct analysis of `lib/features/game/domain/entities/` (Board, Cell, Chunk, PlayerState, BiomeConfig)
-- Direct analysis of `lib/features/daily_challenge/domain/daily_challenge_pool.dart`
-- `.planning/codebase/ARCHITECTURE.md` — architecture overview
-- `.planning/codebase/STRUCTURE.md` — file structure map
+- Live codebase inspection: `lib/features/game/`, `lib/features/streak_rewards/`, `lib/core/services/`
+- `SoundService` — audio framework confirmed present, SFX playback absent (`play()` only fires haptics)
+- `ShareImageService` + `ShareCard` — both fully implemented; wiring needs verification
+- `RunOverSheet` + `AdService.loadRewardedAd` — infrastructure present; board restore mechanic absent
+- `GameOnboardingOverlay` + `TutorialOverlay` — full in-game tutorial infrastructure exists; OnboardingPage is redundant
 
 ---
 
-*Architecture research for: MineCrawler — milestone 1.1.0 improvements*
-*Researched: 2026-03-24*
+*Architecture research for: MineCrawler v1.2.0 Engagement & Game Feel*
+*Researched: 2026-03-26*
