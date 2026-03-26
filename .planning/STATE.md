@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
-status: Ready to execute
-stopped_at: Completed 04-02-PLAN.md
-last_updated: "2026-03-26T08:05:45.494Z"
+status: Phase complete — ready for verification
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-03-26T08:07:28.507Z"
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 11
-  completed_plans: 9
+  completed_plans: 10
 ---
 
 # Project State
@@ -56,6 +56,7 @@ Plan: 3 of 3
 | Phase 03 P04 | 185 | 2 tasks | 2 files |
 | Phase 04 P03 | 87 | 2 tasks | 2 files |
 | Phase 04 P02 | 12 | 2 tasks | 4 files |
+| Phase 04 P01 | 15 | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -89,6 +90,9 @@ Recent decisions affecting current work:
 - [Phase 04]: Achievement updateProgress uses max(old, new) guard — forward-only progress, wasUnlocked preserves original unlockedAt timestamp
 - [Phase 04]: UTC normalization applied to all date-key generators in daily and weekly challenge datasources
 - [Phase 04]: Atomic compound Hive key for coin state — single _box.put per mutation with legacy key migration fallback
+- [Phase 04]: SaveIncompatibleException rethrown from datasource (save preserved), BLoC emits pendingToast — enum corruption does not delete save
+- [Phase 04]: close() and _onQuitRun use async/await with retry-once pattern — fire-and-forget saves eliminated in GameBloc
+- [Phase 04]: _biomeResolver cleared in createClassicBoard in addition to createBoard — covers classic finite board path after hardcore runs
 
 ### Roadmap Evolution
 
@@ -106,6 +110,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-26T08:05:45.491Z
-Stopped at: Completed 04-02-PLAN.md
+Last session: 2026-03-26T08:07:28.504Z
+Stopped at: Completed 04-01-PLAN.md
 Resume file: None
