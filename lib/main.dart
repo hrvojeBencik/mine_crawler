@@ -20,21 +20,15 @@ bool _firebaseInitialized = false;
 
 /// iOS 26 simulator ships a broken objective_c.framework dylib.
 /// path_provider_foundation uses it, so Hive.initFlutter() crashes.
-/// Detect simulator and provide a fallback path.
-bool get _isIOSSimulator {
-  if (!Platform.isIOS) return false;
-  return Platform.environment.containsKey('SIMULATOR_DEVICE_NAME');
-}
-
+/// Try the normal path first; fall back to a manual directory on failure.
 Future<void> _initHive() async {
-  if (_isIOSSimulator) {
-    // On iOS simulator with broken objective_c FFI, use a temp directory
-    // that doesn't require path_provider.
-    final dir = Directory('${Platform.environment['HOME']}/Documents/hive');
+  try {
+    await Hive.initFlutter();
+  } catch (e) {
+    debugPrint('Hive.initFlutter() failed ($e), using fallback path');
+    final dir = Directory('/tmp/mine_crawler_hive');
     if (!dir.existsSync()) dir.createSync(recursive: true);
     Hive.init(dir.path);
-  } else {
-    await Hive.initFlutter();
   }
   await Hive.openBox(AppConstants.hiveGameStateBox);
   await Hive.openBox(AppConstants.hiveSettingsBox);
@@ -79,15 +73,10 @@ void main() async {
       // Initialize dependencies (Injectable)
       configureDependencies();
 
-      // Ads temporarily disabled for release without premium
-      if (!_isIOSSimulator) {
-        try {
-          await getIt<AdService>().initialize();
-        } catch (e) {
-          debugPrint('AdService init failed: $e');
-        }
-      } else {
-        debugPrint('Skipping AdService on iOS simulator');
+      try {
+        await getIt<AdService>().initialize();
+      } catch (e) {
+        debugPrint('AdService init failed: $e');
       }
 
       try {
