@@ -72,16 +72,16 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Bug Fixes & Visual Correctness | 3/3 | Complete   | 2026-03-24 |
 | 2. Organic Chunk Generation | 0/1 | Not started | - |
 | 3. Achievement Expansion & Exploration Polish | 3/4 | Gap closure | - |
-| 4. Pre-Release Stability Fixes | 1/3 | In Progress|  |
+| 4. Pre-Release Stability Fixes | 2/3 | In Progress|  |
 
 ### Phase 4: Pre-Release Stability Fixes
 
 **Goal:** Fix 8 critical/high stability issues from pre-release audit to ensure crash-free, data-safe release
 **Requirements**: STAB-01 through STAB-08 (await saves, achievement regression guard, daily challenge date, enum bounds, static state cleanup, Crashlytics guard, ad dispose, atomic coin writes)
 **Depends on:** Phase 3
-**Plans:** 1/3 plans executed
+**Plans:** 2/3 plans executed
 
 Plans:
 - [ ] 04-01-PLAN.md — Await saves + enum bounds validation + static state cleanup (STAB-01, STAB-04, STAB-05)
-- [ ] 04-02-PLAN.md — Achievement regression guard + UTC date normalization + atomic coin writes (STAB-02, STAB-03, STAB-08)
+- [x] 04-02-PLAN.md — Achievement regression guard + UTC date normalization + atomic coin writes (STAB-02, STAB-03, STAB-08)
 - [x] 04-03-PLAN.md — Crashlytics guard + InterstitialAd disposal (STAB-06, STAB-07)

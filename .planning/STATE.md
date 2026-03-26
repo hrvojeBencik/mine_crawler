@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1.0
 milestone_name: milestone
 status: Ready to execute
-stopped_at: Completed 04-03-PLAN.md
-last_updated: "2026-03-26T08:03:43.560Z"
+stopped_at: Completed 04-02-PLAN.md
+last_updated: "2026-03-26T08:05:45.494Z"
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 11
-  completed_plans: 8
+  completed_plans: 9
 ---
 
 # Project State
@@ -24,7 +24,7 @@ See: .planning/PROJECT.md (updated 2026-03-24)
 ## Current Position
 
 Phase: 04 (pre-release-stability-fixes) — EXECUTING
-Plan: 2 of 3
+Plan: 3 of 3
 
 ## Performance Metrics
 
@@ -55,6 +55,7 @@ Plan: 2 of 3
 | Phase 03 P03 | 4 | 2 tasks | 3 files |
 | Phase 03 P04 | 185 | 2 tasks | 2 files |
 | Phase 04 P03 | 87 | 2 tasks | 2 files |
+| Phase 04 P02 | 12 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -85,6 +86,9 @@ Recent decisions affecting current work:
 - [Phase 03]: complete_10_runs uses stats.totalRunsPlayed (existing cumulative counter) as trigger source in GameBloc
 - [Phase 04]: Use _firebaseInitialized static bool flag (D-12 Option A) to guard Crashlytics callbacks — minimal, surgical fix co-located with initialization code
 - [Phase 04]: InterstitialAd disposal uses fullScreenContentCallback pattern mirroring existing RewardedAd in ad_service.dart for consistency
+- [Phase 04]: Achievement updateProgress uses max(old, new) guard — forward-only progress, wasUnlocked preserves original unlockedAt timestamp
+- [Phase 04]: UTC normalization applied to all date-key generators in daily and weekly challenge datasources
+- [Phase 04]: Atomic compound Hive key for coin state — single _box.put per mutation with legacy key migration fallback
 
 ### Roadmap Evolution
 
@@ -102,6 +106,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-26T08:03:43.557Z
-Stopped at: Completed 04-03-PLAN.md
+Last session: 2026-03-26T08:05:45.491Z
+Stopped at: Completed 04-02-PLAN.md
 Resume file: None
