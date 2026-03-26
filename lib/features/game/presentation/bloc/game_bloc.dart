@@ -5,9 +5,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/notification_service.dart';
@@ -225,21 +222,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     Emitter<GameState> emit,
   ) {
     // Block replay if today's challenge is already completed
-    // (unless infinite daily mode is enabled in dev options)
-    final infiniteDaily = kDebugMode &&
-        Hive.box(AppConstants.hiveSettingsBox)
-                .get('dev_infinite_daily', defaultValue: false)
-            as bool;
-    if (!infiniteDaily && _dailyChallengeSource.hasCompletedToday()) return;
+    if (_dailyChallengeSource.hasCompletedToday()) return;
 
     final date = event.date;
-    final seed = infiniteDaily
-        ? DateTime.now().millisecondsSinceEpoch
-        : GameEngine.dailySeed(date);
+    final seed = GameEngine.dailySeed(date);
     final board = GameEngine.createBoard(seed);
-    final goal = infiniteDaily
-        ? dailyChallengePool[seed % dailyChallengePool.length]
-        : getTodayChallenge(date);
+    final goal = getTodayChallenge(date);
 
     _statsSource.recordRunPlayed();
 
@@ -429,11 +417,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (wasDetonation) {
       // ── Phase 3: Hidden — first mine on very first tap ──
       if (state.player.cellsRevealed == 0) {
-        _achievementsSource.updateProgress('secret_first_mine', 1);
+        await _achievementsSource.updateProgress('secret_first_mine', 1);
       }
       // ── Phase 3: Hidden — streak of 50+ broken by a mine ──
       if (state.player.streak >= 50) {
-        _achievementsSource.updateProgress('secret_streak_break', 1);
+        await _achievementsSource.updateProgress('secret_streak_break', 1);
       }
       await _handleDetonation(newBoard, newPlayer, revealedCells, emit);
       return;
@@ -547,29 +535,28 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         // Per-biome clear achievements
         switch (oldZone) {
           case 2:
-            _achievementsSource.updateProgress('clear_dustlands', 1);
+            await _achievementsSource.updateProgress('clear_dustlands', 1);
           case 3:
-            _achievementsSource.updateProgress('clear_crystal_caves', 1);
+            await _achievementsSource.updateProgress('clear_crystal_caves', 1);
           case 4:
-            _achievementsSource.updateProgress('clear_magma_fields', 1);
+            await _achievementsSource.updateProgress('clear_magma_fields', 1);
           case 5:
-            _achievementsSource.updateProgress('clear_the_abyss', 1);
+            await _achievementsSource.updateProgress('clear_the_abyss', 1);
         }
         // Cumulative biome clear counter (use current achievement progress + 1)
         final allAchs = _achievementsSource.getAchievements();
-        final clear5 = allAchs.firstWhere(
-          (a) => a.id == 'clear_5_biomes',
-          orElse: () => allAchs.first,
-        );
-        final nextCount = clear5.progress + 1;
-        _achievementsSource.updateProgress('clear_5_biomes', nextCount);
-        _achievementsSource.updateProgress('clear_10_biomes', nextCount);
+        final idx5 = allAchs.indexWhere((a) => a.id == 'clear_5_biomes');
+        if (idx5 >= 0) {
+          final nextCount = allAchs[idx5].progress + 1;
+          await _achievementsSource.updateProgress('clear_5_biomes', nextCount);
+          await _achievementsSource.updateProgress('clear_10_biomes', nextCount);
+        }
 
         // ── Phase 3: Hidden — fast Zone 2 achievement ──
         if (newZone >= 2 && newState.runStartTime != null) {
           final elapsed = DateTime.now().difference(newState.runStartTime!);
           if (elapsed.inMinutes < 2) {
-            _achievementsSource.updateProgress('secret_fast_zone2', 1);
+            await _achievementsSource.updateProgress('secret_fast_zone2', 1);
           }
         }
 
@@ -589,7 +576,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       newState = newState.copyWith(pendingLoot: pickedLoot);
       // ── Phase 3: Hidden — hoarder (3+ power-ups in inventory simultaneously) ──
       if (newPlayer.powerUps.length >= 3) {
-        _achievementsSource.updateProgress('secret_hoarder', 1);
+        await _achievementsSource.updateProgress('secret_hoarder', 1);
       }
     }
 
@@ -1331,7 +1318,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     }
 
     if (summary.isDailyChallenge) {
-      _dailyChallengeSource.recordAttempt(
+      await _dailyChallengeSource.recordAttempt(
         summary.finalScore,
         completed: summary.isCompleted,
       );
@@ -1347,18 +1334,17 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
         // ── Phase 3: Daily completion achievement counters ──
         final allAchs = _achievementsSource.getAchievements();
-        final daily10 = allAchs.firstWhere(
-          (a) => a.id == 'daily_10_completions',
-          orElse: () => allAchs.first,
-        );
-        final nextDailyCount = daily10.progress + 1;
-        _achievementsSource.updateProgress('daily_10_completions', nextDailyCount);
-        _achievementsSource.updateProgress('daily_30_completions', nextDailyCount);
+        final idxDaily = allAchs.indexWhere((a) => a.id == 'daily_10_completions');
+        if (idxDaily >= 0) {
+          final nextDailyCount = allAchs[idxDaily].progress + 1;
+          await _achievementsSource.updateProgress('daily_10_completions', nextDailyCount);
+          await _achievementsSource.updateProgress('daily_30_completions', nextDailyCount);
+        }
       }
     }
 
     if (summary.isWeeklyChallenge) {
-      _weeklyChallengeSource.recordAttempt(
+      await _weeklyChallengeSource.recordAttempt(
         summary.finalScore,
         completed: summary.isCompleted,
       );
@@ -1375,11 +1361,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
         // ── Phase 3: Weekly completion achievement counter ──
         final allAchs = _achievementsSource.getAchievements();
-        final weekly5 = allAchs.firstWhere(
-          (a) => a.id == 'weekly_5_completions',
-          orElse: () => allAchs.first,
-        );
-        _achievementsSource.updateProgress('weekly_5_completions', weekly5.progress + 1);
+        final idxWeekly = allAchs.indexWhere((a) => a.id == 'weekly_5_completions');
+        if (idxWeekly >= 0) {
+          await _achievementsSource.updateProgress('weekly_5_completions', allAchs[idxWeekly].progress + 1);
+        }
       }
     }
 
@@ -1388,7 +1373,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       _submitToLeaderboard(summary);
     }
 
-    _updateAchievements(summary);
+    await _updateAchievements(summary);
 
     // Show interstitial ad every N runs (non-premium only)
     _adService.onRunCompleted(isPremium: false);
@@ -1420,70 +1405,70 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     });
   }
 
-  void _updateAchievements(RunSummary summary) {
+  Future<void> _updateAchievements(RunSummary summary) async {
     final stats = _statsSource.getStats();
 
     // Progression
-    _achievementsSource.updateProgress('first_crawl', 1);
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress('first_crawl', 1);
+    await _achievementsSource.updateProgress(
       'complete_10_runs',
       stats.totalRunsPlayed.toDouble(),
     );
     if (summary.deepestZone >= 2) {
-      _achievementsSource.updateProgress('reach_dustlands', 1);
+      await _achievementsSource.updateProgress('reach_dustlands', 1);
     }
     if (summary.deepestZone >= 3) {
-      _achievementsSource.updateProgress('reach_crystal_caves', 1);
+      await _achievementsSource.updateProgress('reach_crystal_caves', 1);
     }
     if (summary.deepestZone >= 4) {
-      _achievementsSource.updateProgress('reach_magma_fields', 1);
+      await _achievementsSource.updateProgress('reach_magma_fields', 1);
     }
     if (summary.deepestZone >= 5) {
-      _achievementsSource.updateProgress('reach_the_abyss', 1);
+      await _achievementsSource.updateProgress('reach_the_abyss', 1);
     }
     if (summary.deepestZone >= 6) {
-      _achievementsSource.updateProgress('reach_deep_abyss', 1);
+      await _achievementsSource.updateProgress('reach_deep_abyss', 1);
     }
 
     // Skill
     final streakD = summary.longestStreak.toDouble();
-    _achievementsSource.updateProgress('streak_10', streakD);
-    _achievementsSource.updateProgress('streak_25', streakD);
-    _achievementsSource.updateProgress('streak_50', streakD);
-    _achievementsSource.updateProgress('streak_100', streakD);
+    await _achievementsSource.updateProgress('streak_10', streakD);
+    await _achievementsSource.updateProgress('streak_25', streakD);
+    await _achievementsSource.updateProgress('streak_50', streakD);
+    await _achievementsSource.updateProgress('streak_100', streakD);
 
     if (summary.deepestZone >= 2 && summary.minesHit == 0) {
-      _achievementsSource.updateProgress('no_damage_zone2', 1);
+      await _achievementsSource.updateProgress('no_damage_zone2', 1);
     }
     if (summary.deepestZone >= 3 && summary.minesHit == 0) {
-      _achievementsSource.updateProgress('no_damage_zone3', 1);
+      await _achievementsSource.updateProgress('no_damage_zone3', 1);
     }
 
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress(
       'score_10000',
       summary.finalScore.toDouble(),
     );
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress(
       'score_50000',
       summary.finalScore.toDouble(),
     );
 
     // Flag master (per-run correct flags)
     if (state.player.correctFlags >= 50) {
-      _achievementsSource.updateProgress('flag_master', 50);
+      await _achievementsSource.updateProgress('flag_master', 50);
     }
 
     // Collection (cumulative)
     final totalLoot = stats.totalLootCollected.toDouble();
-    _achievementsSource.updateProgress('collect_50_loot', totalLoot);
-    _achievementsSource.updateProgress('collect_200_loot', totalLoot);
+    await _achievementsSource.updateProgress('collect_50_loot', totalLoot);
+    await _achievementsSource.updateProgress('collect_200_loot', totalLoot);
 
     final totalCells = stats.totalCellsRevealed.toDouble();
-    _achievementsSource.updateProgress('reveal_1000_cells', totalCells);
-    _achievementsSource.updateProgress('reveal_5000_cells', totalCells);
-    _achievementsSource.updateProgress('reveal_25000_cells', totalCells);
+    await _achievementsSource.updateProgress('reveal_1000_cells', totalCells);
+    await _achievementsSource.updateProgress('reveal_5000_cells', totalCells);
+    await _achievementsSource.updateProgress('reveal_25000_cells', totalCells);
 
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress(
       'earn_5000_coins',
       stats.totalCoinsEarned.toDouble(),
     );
@@ -1491,67 +1476,67 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Daily streak
     if (summary.isDailyChallenge) {
       final streak = _dailyChallengeSource.getCurrentStreak().toDouble();
-      _achievementsSource.updateProgress('daily_3_day', streak);
-      _achievementsSource.updateProgress('daily_7_day', streak);
-      _achievementsSource.updateProgress('daily_30_day', streak);
+      await _achievementsSource.updateProgress('daily_3_day', streak);
+      await _achievementsSource.updateProgress('daily_7_day', streak);
+      await _achievementsSource.updateProgress('daily_30_day', streak);
     }
 
     // Weekly streak
     if (summary.isWeeklyChallenge) {
       final streak = _weeklyChallengeSource.getCurrentStreak().toDouble();
-      _achievementsSource.updateProgress('weekly_3_week', streak);
-      _achievementsSource.updateProgress('weekly_8_week', streak);
+      await _achievementsSource.updateProgress('weekly_3_week', streak);
+      await _achievementsSource.updateProgress('weekly_8_week', streak);
     }
 
     // ── Phase 3: Exploration triggers ──
     if (summary.deepestZone >= 7) {
-      _achievementsSource.updateProgress('reach_zone_7', 1);
+      await _achievementsSource.updateProgress('reach_zone_7', 1);
     }
 
     // ── Phase 3: Challenge triggers ──
     if (summary.finalScore >= 5000 && summary.deepestZone <= 1) {
-      _achievementsSource.updateProgress('score_zone1_only', 1);
+      await _achievementsSource.updateProgress('score_zone1_only', 1);
     }
     // no_powerups_zone3: reached zone 3 and player had no loot usage
     // proxy: powerUps list length; if player reached zone 3, they had power-up
     // items available but never used them (lootCollected tracks all pickups)
     // We use lootCollected == 0 as best available proxy for no power-up usage
     if (summary.deepestZone >= 3 && summary.lootCollected == 0) {
-      _achievementsSource.updateProgress('no_powerups_zone3', 1);
+      await _achievementsSource.updateProgress('no_powerups_zone3', 1);
     }
     // flag_100_run: correctly flagged >= 100 mines in this run
     if (state.player.correctFlags >= 100) {
-      _achievementsSource.updateProgress('flag_100_run', 1);
+      await _achievementsSource.updateProgress('flag_100_run', 1);
     }
 
     // ── Phase 3: Skill triggers ──
     if (summary.finalScore >= 100000) {
-      _achievementsSource.updateProgress('score_100000', 1);
+      await _achievementsSource.updateProgress('score_100000', 1);
     }
     if (summary.deepestZone >= 4 && summary.minesHit == 0) {
-      _achievementsSource.updateProgress('no_damage_zone4', 1);
+      await _achievementsSource.updateProgress('no_damage_zone4', 1);
     }
     if (summary.longestStreak >= 200) {
-      _achievementsSource.updateProgress('streak_200', 1);
+      await _achievementsSource.updateProgress('streak_200', 1);
     }
     if (summary.minesHit >= 10 && summary.isCompleted) {
-      _achievementsSource.updateProgress('survive_10_mines', 1);
+      await _achievementsSource.updateProgress('survive_10_mines', 1);
     }
     if (summary.isDailyChallenge && summary.isCompleted && summary.minesHit == 0) {
-      _achievementsSource.updateProgress('perfect_daily', 1);
+      await _achievementsSource.updateProgress('perfect_daily', 1);
     }
 
     // ── Phase 3: Collection triggers (cumulative — read from updated stats) ──
     final updatedStats = _statsSource.getStats();
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress(
       'reveal_100000_cells',
       updatedStats.totalCellsRevealed.toDouble(),
     );
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress(
       'collect_500_loot',
       updatedStats.totalLootCollected.toDouble(),
     );
-    _achievementsSource.updateProgress(
+    await _achievementsSource.updateProgress(
       'earn_50000_coins',
       updatedStats.totalCoinsEarned.toDouble(),
     );
@@ -1559,23 +1544,23 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // ── Phase 3: Hidden end-of-run triggers ──
     // secret_no_flag: reached zone 3 without placing any flags
     if (summary.deepestZone >= 3 && state.player.flagsPlaced == 0) {
-      _achievementsSource.updateProgress('secret_no_flag', 1);
+      await _achievementsSource.updateProgress('secret_no_flag', 1);
     }
     // secret_lone_run: completed daily challenge without picking up any loot
     if (summary.isDailyChallenge && summary.isCompleted && summary.lootCollected == 0) {
-      _achievementsSource.updateProgress('secret_lone_run', 1);
+      await _achievementsSource.updateProgress('secret_lone_run', 1);
     }
     // secret_flag_no_mines: flagged 20+ cells where none were mines
     // proxy: flagsPlaced >= 20 and correctFlags == 0
     if (state.player.flagsPlaced >= 20 && state.player.correctFlags == 0) {
-      _achievementsSource.updateProgress('secret_flag_no_mines', 1);
+      await _achievementsSource.updateProgress('secret_flag_no_mines', 1);
     }
     // secret_comeback: completed run (survived all mines with hp at 1)
     // proxy: minesHit > 0 and isCompleted and hp dropped very low (best we can do)
     // We check if minesHit > 0 (shield would absorb, meaning player was close to death)
     // Note: lowestHp field not available; use minesHit > 0 && isCompleted as approximation
     if (summary.isCompleted && summary.minesHit > 0 && state.player.hp == 1) {
-      _achievementsSource.updateProgress('secret_comeback', 1);
+      await _achievementsSource.updateProgress('secret_comeback', 1);
     }
 
     // ── Phase 3: Grasslands thorough exploration ──
@@ -1593,7 +1578,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         }
       }
       if (zone1Total > 0 && zone1Revealed / zone1Total >= 0.8) {
-        _achievementsSource.updateProgress('explore_zone_1_thorough', 1);
+        await _achievementsSource.updateProgress('explore_zone_1_thorough', 1);
       }
     }
   }

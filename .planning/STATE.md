@@ -45,8 +45,15 @@ None.
 
 None — milestone shipped.
 
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260326-dsr | Fix v1.1.0 audit issues — await async calls, safe achievement lookups, remove debug bypass, optimize fog rendering | 2026-03-26 | pending | [260326-dsr](./quick/260326-dsr-fix-v1-1-0-audit-issues-unawaited-async-/) |
+
 ## Session Continuity
 
+Last activity: 2026-03-26 - Completed quick task 260326-dsr: Fix v1.1.0 audit issues
 Last session: 2026-03-26
 Stopped at: Milestone v1.1.0 complete
 Resume file: None
