@@ -46,16 +46,36 @@ The exploration loop — revealing cells, expanding into new biomes, and progres
 
 ### Active
 
-(No active requirements — define with `/gsd:new-milestone`)
+- [ ] Cascade combo counter with escalating visual/audio feedback
+- [ ] Sequential cell reveal animation for cascades
+- [ ] Complete audio system (SFX + biome ambient tracks)
+- [ ] Streak rewards system (finish wiring BLoC + game integration)
+- [ ] Share-your-run card generation for social sharing
+- [ ] Rewarded ads for second chance (undo mine tap)
+- [ ] Interactive tutorial replacing onboarding slides
 
 ### Out of Scope
 
 - Multiplayer — complexity too high for current stage
 - New biome types — focus on polish before content expansion
 - Cross-platform (web/desktop) — mobile-first, defer to future
-- Push notification for daily challenge reset — deferred to v1.2
-- Animated transitions between biome zones — deferred to v1.2
-- Social sharing of achievements — deferred to v1.2
+- Push notification for daily challenge reset — deferred to future
+- Animated transitions between biome zones — deferred to future
+- Multiplayer tournaments — complexity too high, focus on single-player feel first
+- Season/battle pass — deferred until retention metrics from v1.2 are available
+
+## Current Milestone: v1.2.0 Engagement & Game Feel
+
+**Goal:** Make the exploration loop addictive through sensory feedback, retention mechanics, and social sharing — turning first-time players into daily players.
+
+**Target features:**
+- Cascade combo counter with escalating visual/audio feedback
+- Sequential cell reveal animation for cascades
+- Complete audio system (SFX + biome ambient tracks)
+- Streak rewards system (finish wiring BLoC + game integration)
+- Share-your-run card generation for social sharing
+- Rewarded ads for second chance (undo mine tap)
+- Interactive tutorial replacing onboarding slides
 
 ## Context
 
@@ -105,4 +125,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-26 after v1.1.0 milestone*
+*Last updated: 2026-03-26 after v1.2.0 milestone start*
