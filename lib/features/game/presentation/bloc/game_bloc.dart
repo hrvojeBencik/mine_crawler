@@ -101,7 +101,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   @override
-  Future<void> close() {
+  Future<void> close() async {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
     _biomeClearedTimer?.cancel();
@@ -110,16 +110,33 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if ((state.status == GameStatus.playing ||
             state.status == GameStatus.paused) &&
         state.board != null) {
-      _gameSaveSource.saveGame(
-        seed: state.seed,
-        isDailyChallenge: state.isDailyChallenge,
-        isHardcoreMode: state.isHardcoreMode,
-        runStartTime: state.runStartTime ?? DateTime.now(),
-        canContinue: state.canContinue,
-        continueCount: state.continueCount,
-        player: state.player,
-        board: state.board!,
-      );
+      try {
+        await _gameSaveSource.saveGame(
+          seed: state.seed,
+          isDailyChallenge: state.isDailyChallenge,
+          isHardcoreMode: state.isHardcoreMode,
+          runStartTime: state.runStartTime ?? DateTime.now(),
+          canContinue: state.canContinue,
+          continueCount: state.continueCount,
+          player: state.player,
+          board: state.board!,
+        );
+      } catch (_) {
+        try {
+          await _gameSaveSource.saveGame(
+            seed: state.seed,
+            isDailyChallenge: state.isDailyChallenge,
+            isHardcoreMode: state.isHardcoreMode,
+            runStartTime: state.runStartTime ?? DateTime.now(),
+            canContinue: state.canContinue,
+            continueCount: state.continueCount,
+            player: state.player,
+            board: state.board!,
+          );
+        } catch (e) {
+          debugPrint('GameBloc.close: save failed after retry: $e');
+        }
+      }
     }
 
     return super.close();
@@ -285,8 +302,17 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     );
   }
 
-  void _onResumeSavedGame(ResumeSavedGame event, Emitter<GameState> emit) {
-    final save = _gameSaveSource.loadGame();
+  Future<void> _onResumeSavedGame(ResumeSavedGame event, Emitter<GameState> emit) async {
+    GameSaveState? save;
+    try {
+      save = _gameSaveSource.loadGame();
+    } on SaveIncompatibleException {
+      // Enum corruption detected — save is preserved but run cannot continue (D-10)
+      emit(const GameState(
+        pendingToast: 'Save incompatible — starting fresh',
+      ));
+      return;
+    }
     if (save == null) {
       add(StartRun());
       return;
@@ -321,7 +347,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         isCompleted: false,
       );
 
-      _recordRunEnd(summary, save.player);
+      await _recordRunEnd(summary, save.player);
 
       emit(
         GameState(
@@ -364,7 +390,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   // ─── REVEAL LOGIC ─────────────────────────────────────────────
 
-  void _onRevealCell(RevealCell event, Emitter<GameState> emit) {
+  Future<void> _onRevealCell(RevealCell event, Emitter<GameState> emit) async {
     if (state.status != GameStatus.playing || state.board == null) return;
 
     if (state.targetingPowerUp != null) {
@@ -409,14 +435,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       if (state.player.streak >= 50) {
         _achievementsSource.updateProgress('secret_streak_break', 1);
       }
-      _handleDetonation(newBoard, newPlayer, revealedCells, emit);
+      await _handleDetonation(newBoard, newPlayer, revealedCells, emit);
       return;
     }
 
-    _emitSafeReveal(newBoard, newPlayer, revealedCells, pickedLoot, emit);
+    await _emitSafeReveal(newBoard, newPlayer, revealedCells, pickedLoot, emit);
   }
 
-  void _onChordReveal(ChordReveal event, Emitter<GameState> emit) {
+  Future<void> _onChordReveal(ChordReveal event, Emitter<GameState> emit) async {
     if (state.status != GameStatus.playing || state.board == null) return;
 
     final (
@@ -439,21 +465,21 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     );
 
     if (wasDetonation) {
-      _handleDetonation(newBoard, newPlayer, revealedCells, emit);
+      await _handleDetonation(newBoard, newPlayer, revealedCells, emit);
       return;
     }
 
-    _emitSafeReveal(newBoard, newPlayer, revealedCells, pickedLoot, emit);
+    await _emitSafeReveal(newBoard, newPlayer, revealedCells, pickedLoot, emit);
   }
 
   /// Shared safe-reveal handling for both revealCell and chordReveal
-  void _emitSafeReveal(
+  Future<void> _emitSafeReveal(
     dynamic newBoard,
     PlayerState newPlayer,
     List<Cell> revealedCells,
     LootType? pickedLoot,
     Emitter<GameState> emit,
-  ) {
+  ) async {
     if (revealedCells.length > 1) {
       _soundService.play(GameSound.cascadeReveal);
     } else {
@@ -570,7 +596,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Check daily challenge completion
     if (_isDailyChallengeComplete(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
-      _recordRunEnd(summary, newPlayer);
+      await _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
       emit(
         newState.copyWith(status: GameStatus.runOver, lastRunSummary: summary),
@@ -581,7 +607,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Check weekly challenge completion
     if (_isWeeklyChallengeComplete(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
-      _recordRunEnd(summary, newPlayer);
+      await _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
       emit(
         newState.copyWith(status: GameStatus.runOver, lastRunSummary: summary),
@@ -592,7 +618,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Check classic finite board win condition
     if (_isClassicBoardCleared(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
-      _recordRunEnd(summary, newPlayer);
+      await _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
       emit(
         newState.copyWith(status: GameStatus.runOver, lastRunSummary: summary),
@@ -604,12 +630,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   /// Shared detonation handling
-  void _handleDetonation(
+  Future<void> _handleDetonation(
     dynamic newBoard,
     PlayerState newPlayer,
     List<Cell> revealedCells,
     Emitter<GameState> emit,
-  ) {
+  ) async {
     _soundService.play(GameSound.mineExplosion);
     _analyticsService.logMineHit(
       zone: newPlayer.deepestZone,
@@ -625,7 +651,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (newPlayer.hp <= 0) {
       _soundService.play(GameSound.runOver);
       final summary = _createRunSummary(newPlayer);
-      _recordRunEnd(summary, newPlayer);
+      await _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
       emit(
         state.copyWith(
@@ -684,7 +710,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   // ─── FLAG / PAN / ZOOM ────────────────────────────────────────
 
-  void _onToggleFlag(ToggleFlag event, Emitter<GameState> emit) {
+  Future<void> _onToggleFlag(ToggleFlag event, Emitter<GameState> emit) async {
     if (state.status != GameStatus.playing || state.board == null) return;
 
     // Prevent flagging cells outside finite board bounds
@@ -706,7 +732,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Check daily challenge completion (for correctFlags goals)
     if (_isDailyChallengeComplete(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
-      _recordRunEnd(summary, newPlayer);
+      await _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
       emit(
         state.copyWith(
@@ -722,7 +748,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Check weekly challenge completion (for correctFlags goals)
     if (_isWeeklyChallengeComplete(newPlayer)) {
       final summary = _createRunSummary(newPlayer, isCompleted: true);
-      _recordRunEnd(summary, newPlayer);
+      await _recordRunEnd(summary, newPlayer);
       _gameSaveSource.deleteSave();
       emit(
         state.copyWith(
@@ -1014,7 +1040,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     }
   }
 
-  void _onQuitRun(QuitRun event, Emitter<GameState> emit) {
+  Future<void> _onQuitRun(QuitRun event, Emitter<GameState> emit) async {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
     _soundService.stopAmbient();
@@ -1043,16 +1069,33 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if ((state.status == GameStatus.playing ||
             state.status == GameStatus.paused) &&
         state.board != null) {
-      _gameSaveSource.saveGame(
-        seed: state.seed,
-        isDailyChallenge: state.isDailyChallenge,
-        isHardcoreMode: state.isHardcoreMode,
-        runStartTime: state.runStartTime ?? DateTime.now(),
-        canContinue: state.canContinue,
-        continueCount: state.continueCount,
-        player: state.player,
-        board: state.board!,
-      );
+      try {
+        await _gameSaveSource.saveGame(
+          seed: state.seed,
+          isDailyChallenge: state.isDailyChallenge,
+          isHardcoreMode: state.isHardcoreMode,
+          runStartTime: state.runStartTime ?? DateTime.now(),
+          canContinue: state.canContinue,
+          continueCount: state.continueCount,
+          player: state.player,
+          board: state.board!,
+        );
+      } catch (_) {
+        try {
+          await _gameSaveSource.saveGame(
+            seed: state.seed,
+            isDailyChallenge: state.isDailyChallenge,
+            isHardcoreMode: state.isHardcoreMode,
+            runStartTime: state.runStartTime ?? DateTime.now(),
+            canContinue: state.canContinue,
+            continueCount: state.continueCount,
+            player: state.player,
+            board: state.board!,
+          );
+        } catch (e) {
+          debugPrint('_onQuitRun: save failed after retry: $e');
+        }
+      }
     }
 
     emit(const GameState());
@@ -1236,7 +1279,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   /// Record stats and achievements at the end of a run.
-  void _recordRunEnd(RunSummary summary, PlayerState player) {
+  Future<void> _recordRunEnd(RunSummary summary, PlayerState player) async {
     final mode = summary.isDailyChallenge
         ? 'daily'
         : summary.isWeeklyChallenge
@@ -1285,7 +1328,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     // Persist earned coins to wallet
     if (summary.coinsEarned > 0) {
-      _coinsSource.addCoins(summary.coinsEarned);
+      await _coinsSource.addCoins(summary.coinsEarned);
     }
 
     if (summary.isDailyChallenge) {
