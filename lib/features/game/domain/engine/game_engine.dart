@@ -1101,6 +1101,7 @@ class GameEngine {
   static Board createClassicBoard(int seed, int rows, int cols, int mineCount) {
     _mineMapCache.clear();
     _removedMines.clear();
+    _biomeResolver = null; // Clear biome resolver from previous hardcore run
 
     final spawnRow = rows ~/ 2;
     final spawnCol = cols ~/ 2;

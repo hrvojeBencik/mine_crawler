@@ -8,6 +8,13 @@ import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../../domain/engine/game_engine.dart';
 
+class SaveIncompatibleException implements Exception {
+  final String message;
+  const SaveIncompatibleException(this.message);
+  @override
+  String toString() => 'SaveIncompatibleException: $message';
+}
+
 @lazySingleton
 class GameSaveDataSource {
   Box get _box => Hive.box(AppConstants.hiveSettingsBox);
@@ -102,8 +109,12 @@ class GameSaveDataSource {
 
       final powerUps = powerUpsData.map((p) {
         final map = p as Map<String, dynamic>;
+        final typeIndex = map['type'] as int;
+        if (typeIndex < 0 || typeIndex >= PowerUpType.values.length) {
+          throw SaveIncompatibleException('invalid PowerUpType index: $typeIndex');
+        }
         return PowerUp(
-          type: PowerUpType.values[map['type'] as int],
+          type: PowerUpType.values[typeIndex],
           uses: map['uses'] as int? ?? 1,
         );
       }).toList();
@@ -146,6 +157,9 @@ class GameSaveDataSource {
         final row = map['r'] as int;
         final col = map['c'] as int;
         final stateIndex = map['s'] as int;
+        if (stateIndex < 0 || stateIndex >= CellState.values.length) {
+          throw SaveIncompatibleException('invalid CellState index: $stateIndex');
+        }
         final cellState = CellState.values[stateIndex];
 
         var (updatedBoard, cell) = GameEngine.getCell(board, row, col, seed);
@@ -164,8 +178,11 @@ class GameSaveDataSource {
         board: board,
         generatorVersion: savedGeneratorVersion,
       );
+    } on SaveIncompatibleException {
+      // Rethrow — BLoC handles this; save is preserved (D-10)
+      rethrow;
     } catch (_) {
-      // Corrupted save, delete it
+      // Corrupted save (non-enum issue), delete it
       _box.delete(_saveKey);
       return null;
     }
