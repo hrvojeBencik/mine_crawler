@@ -68,23 +68,23 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FEEL-01 | Pending | Pending |
-| FEEL-02 | Pending | Pending |
-| FEEL-03 | Pending | Pending |
-| FEEL-04 | Pending | Pending |
-| FEEL-05 | Pending | Pending |
-| RET-01 | Pending | Pending |
-| RET-02 | Pending | Pending |
-| RET-03 | Pending | Pending |
-| MON-01 | Pending | Pending |
-| ONB-01 | Pending | Pending |
-| ONB-02 | Pending | Pending |
+| FEEL-01 | Phase 6 | Pending |
+| FEEL-02 | Phase 6 | Pending |
+| FEEL-03 | Phase 6 | Pending |
+| FEEL-04 | Phase 5 | Pending |
+| FEEL-05 | Phase 5 | Pending |
+| RET-01 | Phase 7 | Pending |
+| RET-02 | Phase 7 | Pending |
+| RET-03 | Phase 7 | Pending |
+| MON-01 | Phase 7 | Pending |
+| ONB-01 | Phase 8 | Pending |
+| ONB-02 | Phase 8 | Pending |
 
 **Coverage:**
 - v1.2.0 requirements: 11 total
-- Mapped to phases: 0
-- Unmapped: 11
+- Mapped to phases: 11
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-03-26*
-*Last updated: 2026-03-26 after initial definition*
+*Last updated: 2026-03-26 after roadmap creation*
