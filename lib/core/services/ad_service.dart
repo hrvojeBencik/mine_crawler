@@ -58,7 +58,16 @@ class AdService {
   }
 
   void showInterstitial() {
-    _interstitialAd?.show();
+    if (_interstitialAd == null) return;
+    _interstitialAd!.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (ad) {
+        ad.dispose();
+      },
+      onAdFailedToShowFullScreenContent: (ad, error) {
+        ad.dispose();
+      },
+    );
+    _interstitialAd!.show();
     _interstitialAd = null;
     _loadInterstitialAd();
   }
