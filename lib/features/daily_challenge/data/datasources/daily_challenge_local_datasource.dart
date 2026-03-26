@@ -69,7 +69,7 @@ class DailyChallengeLocalDataSource {
 
   Future<void> _updateStreak() async {
     // Streak is based on completing (not just attempting) challenges
-    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final yesterday = DateTime.now().toUtc().subtract(const Duration(days: 1));
     final yesterdayKey =
         '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
     final didYesterday =
