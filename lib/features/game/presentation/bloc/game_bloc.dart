@@ -1164,10 +1164,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final cellZone = GameEngine.getZoneForDistance(distance);
     if (cellZone > state.player.deepestZone + 1) return false;
 
-    // First reveal: always allow (no revealed cells yet to check against)
+    // First reveal: allow anywhere in grasslands (Zone 1)
     if (state.player.cellsRevealed == 0) {
-      // Only allow near spawn on first click
-      return distance <= 5;
+      return cellZone <= 1;
     }
 
     // Cell must be within 5 cells (Chebyshev) of at least one revealed cell.

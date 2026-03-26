@@ -655,6 +655,28 @@ class _BoardPainter extends CustomPainter {
     final chunks = board.chunks;
     final cs = GameEngine.chunkSize;
 
+    // Precompute explored chunks (chunks with at least one non-unrevealed cell)
+    // Used for fog-of-war rendering in infinite mode
+    final Set<String> exploredChunks;
+    if (isFinite) {
+      exploredChunks = const {};
+    } else {
+      exploredChunks = <String>{};
+      for (final entry in chunks.entries) {
+        bool found = false;
+        for (final row in entry.value.cells) {
+          for (final cell in row) {
+            if (cell.state != CellState.unrevealed) {
+              found = true;
+              break;
+            }
+          }
+          if (found) break;
+        }
+        if (found) exploredChunks.add(entry.key);
+      }
+    }
+
     for (int row = startRow; row <= endRow; row++) {
       for (int col = startCol; col <= endCol; col++) {
         // Skip cells outside finite board bounds
@@ -686,9 +708,31 @@ class _BoardPainter extends CustomPainter {
               ? BiomeConfig.classic
               : BiomeConfig.forZone(cell.biomeZone);
 
-          _drawCell(canvas, cell, biome, rect, rrect, paint, numberPainters,
-              unrevealedHighlightShader, revealedShadowTopShader,
-              revealedShadowLeftShader, drawTextures, drawBorders);
+          // Fog-of-war: dim unrevealed cells in unexplored chunks
+          if (!isFinite && cell.state == CellState.unrevealed &&
+              !exploredChunks.contains(key)) {
+            // Determine fog level based on proximity to explored chunks
+            final bool isNearExplored = _isAdjacentToExplored(
+                chunkX, chunkY, exploredChunks);
+            if (isNearExplored) {
+              // Near fog: dimmed cells with biome color hint
+              final fogColor = _cellColor(biome).withValues(alpha: 0.45);
+              paint.color = fogColor;
+              canvas.drawRRect(rrect, paint);
+              // Subtle raised effect for near-fog cells
+              paint.color = Colors.white.withValues(alpha: 0.04);
+              canvas.drawRRect(rrect, paint);
+            } else {
+              // Deep fog: barely visible biome color
+              final fogColor = _cellColor(biome).withValues(alpha: 0.18);
+              paint.color = fogColor;
+              canvas.drawRRect(rrect, paint);
+            }
+          } else {
+            _drawCell(canvas, cell, biome, rect, rrect, paint, numberPainters,
+                unrevealedHighlightShader, revealedShadowTopShader,
+                revealedShadowLeftShader, drawTextures, drawBorders);
+          }
 
           // Draw highlight overlay on chord-hint cells
           if (highlightOpacity > 0 && highlightedCells.contains((row, col))) {
@@ -702,21 +746,23 @@ class _BoardPainter extends CustomPainter {
           }
         } else {
           // Unloaded chunk - draw fog placeholder with subtle pulse
-          // Fall back to raw distance formula when cell data is not available
           final BiomeConfig fallbackBiome;
           if (isFinite) {
             fallbackBiome = BiomeConfig.classic;
           } else {
             final distance = GameEngine.cellDistanceToSpawn(
-              row,
-              col,
-              spawnRow,
-              spawnCol,
+              row, col, spawnRow, spawnCol,
             );
             final zone = GameEngine.getZoneForDistance(distance);
             fallbackBiome = BiomeConfig.forZone(zone);
           }
-          final fogAlpha = 0.15 + 0.05 * sin(shimmerPhase * 2 * pi + col * 0.3);
+          // Deeper fog for unloaded chunks far from explored area
+          final bool isNearExplored = !isFinite && _isAdjacentToExplored(
+              chunkX, chunkY, exploredChunks);
+          final baseAlpha = isNearExplored ? 0.12 : 0.06;
+          final pulseAmp = isNearExplored ? 0.04 : 0.02;
+          final fogAlpha = baseAlpha +
+              pulseAmp * sin(shimmerPhase * 2 * pi + col * 0.3);
           paint.color = _cellColor(fallbackBiome).withValues(alpha: fogAlpha);
           canvas.drawRRect(rrect, paint);
         }
@@ -729,6 +775,17 @@ class _BoardPainter extends CustomPainter {
     }
 
     canvas.restore();
+  }
+
+  /// Check if any of the 8 adjacent chunks are in the explored set.
+  bool _isAdjacentToExplored(int cx, int cy, Set<String> explored) {
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if (dx == 0 && dy == 0) continue;
+        if (explored.contains('${cx + dx},${cy + dy}')) return true;
+      }
+    }
+    return false;
   }
 
   void _drawBoardBorder(Canvas canvas, double effectiveSize, Paint paint) {

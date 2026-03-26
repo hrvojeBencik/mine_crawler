@@ -199,8 +199,42 @@ class GameEngine {
     return Chunk(chunkX: chunkX, chunkY: chunkY, cells: cells, biomeZone: zone);
   }
 
+  /// Zone boundary distances for density blending.
+  static const _zoneBoundaries = [15, 30, 50, 75, 100];
+
+  /// Compute blended mine density for a cell at the given distance from spawn.
+  /// Within 4 cells of a zone boundary, density smoothly transitions between
+  /// the two zones to eliminate hard edges in mine placement.
+  static double _blendedMineDensity(int distance) {
+    final resolve = _biomeResolver ?? BiomeConfig.forZone;
+    final zone = getZoneForDistance(distance);
+    final currentDensity = resolve(zone).mineDensity;
+
+    const blendWidth = 4;
+
+    for (final boundary in _zoneBoundaries) {
+      final distToBoundary = boundary - distance;
+      // Approaching boundary from inside current zone
+      if (distToBoundary > 0 && distToBoundary <= blendWidth) {
+        final nextDensity = resolve(zone + 1).mineDensity;
+        final t = 1.0 - (distToBoundary / blendWidth);
+        return currentDensity + (nextDensity - currentDensity) * t * 0.5;
+      }
+      // Just crossed boundary into new zone
+      final distFromBoundary = distance - boundary;
+      if (distFromBoundary >= 0 && distFromBoundary < blendWidth && zone > 1) {
+        final prevDensity = resolve(zone - 1).mineDensity;
+        final t = 1.0 - (distFromBoundary / blendWidth);
+        return currentDensity + (prevDensity - currentDensity) * t * 0.5;
+      }
+    }
+
+    return currentDensity;
+  }
+
   /// Generate just the mine map for a chunk (no cells, no loot).
   /// Returns (mines, shadowMines, biome, zone).
+  /// Uses per-cell blended density for smooth zone transitions.
   static (List<List<bool>>, List<List<bool>>, BiomeConfig, int)
   _generateMineMap(
     int chunkX,
@@ -218,6 +252,7 @@ class GameEngine {
       cellDistanceToSpawn(centerRow, centerCol, spawnRow, spawnCol),
     );
     final biome = (_biomeResolver ?? BiomeConfig.forZone)(zone);
+    final resolve = _biomeResolver ?? BiomeConfig.forZone;
 
     List<List<bool>> mines = List.generate(
       chunkSize,
@@ -228,7 +263,7 @@ class GameEngine {
       (_) => List.filled(chunkSize, false),
     );
 
-    // Place mines
+    // Place mines with per-cell blended density for smooth zone transitions
     for (int r = 0; r < chunkSize; r++) {
       for (int c = 0; c < chunkSize; c++) {
         final globalRow = chunkX * chunkSize + r;
@@ -236,34 +271,47 @@ class GameEngine {
 
         if (_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) continue;
 
-        if (rng.nextDouble() < biome.mineDensity) {
+        // Per-cell density: blends at zone boundaries to avoid hard edges
+        final cellDist = cellDistanceToSpawn(
+            globalRow, globalCol, spawnRow, spawnCol);
+        final density = _blendedMineDensity(cellDist);
+
+        if (rng.nextDouble() < density) {
           mines[r][c] = true;
 
-          if (biome.shadowMineChance > 0 &&
-              rng.nextDouble() < biome.shadowMineChance) {
+          // Per-cell shadow mine chance from cell's actual zone
+          final cellZone = getZoneForDistance(cellDist);
+          final cellBiome = resolve(cellZone);
+          if (cellBiome.shadowMineChance > 0 &&
+              rng.nextDouble() < cellBiome.shadowMineChance) {
             shadowMines[r][c] = true;
           }
         }
       }
     }
 
-    // Mine clusters for Zone 3+
-    if (biome.mineClusterChance > 0) {
-      for (int r = 0; r < chunkSize; r++) {
-        for (int c = 0; c < chunkSize; c++) {
-          if (mines[r][c] && rng.nextDouble() < biome.mineClusterChance) {
-            final neighbors = _getNeighborPositions(r, c, chunkSize);
-            final shuffled = List.of(neighbors)..shuffle(rng);
-            int toAdd = rng.nextInt(2) + 1;
-            for (final pos in shuffled) {
-              if (toAdd <= 0) break;
-              final gr = chunkX * chunkSize + pos.$1;
-              final gc = chunkY * chunkSize + pos.$2;
-              if (!mines[pos.$1][pos.$2] &&
-                  !_isNearSpawn(gr, gc, spawnRow, spawnCol)) {
-                mines[pos.$1][pos.$2] = true;
-                toAdd--;
-              }
+    // Mine clusters — use per-cell biome for cluster chance
+    for (int r = 0; r < chunkSize; r++) {
+      for (int c = 0; c < chunkSize; c++) {
+        if (!mines[r][c]) continue;
+        final globalRow = chunkX * chunkSize + r;
+        final globalCol = chunkY * chunkSize + c;
+        final cellDist = cellDistanceToSpawn(
+            globalRow, globalCol, spawnRow, spawnCol);
+        final cellBiome = resolve(getZoneForDistance(cellDist));
+        if (cellBiome.mineClusterChance > 0 &&
+            rng.nextDouble() < cellBiome.mineClusterChance) {
+          final neighbors = _getNeighborPositions(r, c, chunkSize);
+          final shuffled = List.of(neighbors)..shuffle(rng);
+          int toAdd = rng.nextInt(2) + 1;
+          for (final pos in shuffled) {
+            if (toAdd <= 0) break;
+            final gr = chunkX * chunkSize + pos.$1;
+            final gc = chunkY * chunkSize + pos.$2;
+            if (!mines[pos.$1][pos.$2] &&
+                !_isNearSpawn(gr, gc, spawnRow, spawnCol)) {
+              mines[pos.$1][pos.$2] = true;
+              toAdd--;
             }
           }
         }
@@ -704,6 +752,9 @@ class GameEngine {
 
   /// Flood-fill reveal for cells with 0 adjacent mines.
   /// Respects finite board bounds — won't cascade outside the board.
+  /// In infinite mode, performs a "scout reveal" at zone boundaries:
+  /// numbered cells in a different zone from the cascade start get revealed
+  /// and expand one additional ring, giving players a peek into new territory.
   static (Board, List<Cell>) cascadeReveal(
     Board board,
     int startRow,
@@ -714,13 +765,21 @@ class GameEngine {
     Set<String> visited = {'$startRow,$startCol'};
     final queue = Queue<(int, int)>();
 
+    // Track the zone where the cascade started (for scout reveal)
+    final isInfinite = board.boardRows == 0;
+    final startZone = isInfinite
+        ? getZoneForDistance(
+            cellDistanceToSpawn(startRow, startCol, board.spawnRow, board.spawnCol))
+        : 0;
+    // Track which zone-transition cells already triggered scout expansion
+    final scoutExpanded = <String>{};
+
     // Add neighbors of the starting cell
     for (int dr = -1; dr <= 1; dr++) {
       for (int dc = -1; dc <= 1; dc++) {
         if (dr == 0 && dc == 0) continue;
         final nr = startRow + dr;
         final nc = startCol + dc;
-        // Skip out-of-bounds cells for finite boards
         if (!isInBounds(board, nr, nc)) continue;
         queue.add((nr, nc));
       }
@@ -748,13 +807,25 @@ class GameEngine {
       updatedBoard = updateCell(updatedBoard, revealedCell);
       revealed.add(revealedCell);
 
-      if (cell.adjacentMines == 0) {
+      bool shouldExpand = cell.adjacentMines == 0;
+
+      // Scout reveal: when a numbered cell is in a different zone from cascade
+      // start, expand one ring to give a peek into the next biome
+      if (!shouldExpand && isInfinite && !scoutExpanded.contains(key)) {
+        final cellZone = getZoneForDistance(
+            cellDistanceToSpawn(row, col, board.spawnRow, board.spawnCol));
+        if (cellZone != startZone) {
+          shouldExpand = true;
+          scoutExpanded.add(key);
+        }
+      }
+
+      if (shouldExpand) {
         for (int dr = -1; dr <= 1; dr++) {
           for (int dc = -1; dc <= 1; dc++) {
             if (dr == 0 && dc == 0) continue;
             final nr = row + dr;
             final nc = col + dc;
-            // Skip out-of-bounds cells for finite boards
             if (!isInBounds(board, nr, nc)) continue;
             if (!visited.contains('$nr,$nc')) {
               queue.add((nr, nc));
