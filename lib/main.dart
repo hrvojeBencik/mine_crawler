@@ -16,6 +16,8 @@ import 'core/services/notification_service.dart';
 import 'core/services/remote_config_service.dart';
 import 'firebase_options.dart';
 
+bool _firebaseInitialized = false;
+
 /// iOS 26 simulator ships a broken objective_c.framework dylib.
 /// path_provider_foundation uses it, so Hive.initFlutter() crashes.
 /// Detect simulator and provide a fallback path.
@@ -68,6 +70,7 @@ void main() async {
         await Firebase.initializeApp(
           options: DefaultFirebaseOptions.currentPlatform,
         );
+        _firebaseInitialized = true;
       } catch (e) {
         debugPrint('Firebase not configured: $e');
         debugPrint('Running in offline mode.');
@@ -95,7 +98,9 @@ void main() async {
       // Route Flutter framework errors to Crashlytics
       FlutterError.onError = (details) {
         FlutterError.presentError(details);
-        FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+        if (_firebaseInitialized) {
+          FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+        }
       };
 
       try {
@@ -114,7 +119,9 @@ void main() async {
       debugPrint('Uncaught error: $error');
       debugPrint('Stack: $stack');
       // Route async errors to Crashlytics
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      if (_firebaseInitialized) {
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      }
     },
   );
 }

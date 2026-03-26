@@ -549,10 +549,18 @@ class AchievementsLocalDataSource {
     if (index == -1) return;
 
     final achievement = achievements[index];
+    final newProgress =
+        progress > achievement.progress ? progress : achievement.progress;
+    final wasUnlocked = achievement.isUnlocked;
+    final nowUnlocked = newProgress >= achievement.targetValue;
     achievements[index] = achievement.copyWith(
-      progress: progress,
-      isUnlocked: progress >= achievement.targetValue,
-      unlockedAt: progress >= achievement.targetValue ? DateTime.now() : null,
+      progress: newProgress,
+      isUnlocked: nowUnlocked,
+      unlockedAt: wasUnlocked
+          ? achievement.unlockedAt // preserve original unlock timestamp
+          : nowUnlocked
+              ? DateTime.now()
+              : null,
     );
     await _save(achievements);
   }

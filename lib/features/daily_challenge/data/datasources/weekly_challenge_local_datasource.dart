@@ -17,7 +17,7 @@ class WeeklyChallengeLocalDataSource {
     return '${ws.year}-W${wn.toString().padLeft(2, '0')}';
   }
 
-  String get _thisWeekKey => _weekKey(DateTime.now());
+  String get _thisWeekKey => _weekKey(DateTime.now().toUtc());
 
   /// Check if this week's challenge has been attempted
   bool hasAttemptedThisWeek() {
@@ -75,7 +75,7 @@ class WeeklyChallengeLocalDataSource {
 
   Future<void> _updateStreak() async {
     // Check if last week was completed
-    final lastWeek = DateTime.now().subtract(const Duration(days: 7));
+    final lastWeek = DateTime.now().toUtc().subtract(const Duration(days: 7));
     final lastWeekKey = _weekKey(lastWeek);
     final didLastWeek =
         _box.get('weekly_completed_$lastWeekKey', defaultValue: false) as bool;

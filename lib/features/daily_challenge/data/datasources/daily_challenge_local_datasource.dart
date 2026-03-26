@@ -9,9 +9,9 @@ import '../../../../core/constants/app_constants.dart';
 class DailyChallengeLocalDataSource {
   Box get _box => Hive.box(AppConstants.hiveSettingsBox);
 
-  /// Get today's date as a string key (yyyy-MM-dd)
+  /// Get today's date as a string key (yyyy-MM-dd) — UTC normalized
   String get _todayKey {
-    final now = DateTime.now();
+    final now = DateTime.now().toUtc();
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
