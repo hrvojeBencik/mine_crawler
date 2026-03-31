@@ -4,7 +4,7 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'MineCrawler';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.2.0';
 
   // Hive box names
   static const String hiveGameStateBox = 'game_state';
