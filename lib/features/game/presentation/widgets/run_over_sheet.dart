@@ -543,6 +543,24 @@ class _RunOverSheetState extends State<RunOverSheet>
                               if (_summary.isDailyChallenge) ...[
                                 const SizedBox(height: 12),
                                 _buildChallengeProgress(getTodayChallenge(DateTime.now())),
+                                if (!_summary.isCompleted) ...[
+                                  Builder(builder: (_) {
+                                    final streak = getIt<DailyChallengeLocalDataSource>().getCurrentStreak();
+                                    if (streak < 3) return const SizedBox.shrink();
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        'Your $streak-day streak depends on this — try again!',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Color(0xFFFF8F00),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                ],
                               ],
                               if (_summary.isWeeklyChallenge) ...[
                                 const SizedBox(height: 12),

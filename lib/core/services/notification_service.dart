@@ -95,9 +95,16 @@ class NotificationService {
 
     final effectiveStreak = streak ?? _lastKnownStreak;
 
-    final body = effectiveStreak > 0
-        ? 'Your daily challenge is waiting! Keep your $effectiveStreak-day streak alive!'
-        : 'Your daily challenge is waiting! Start a new streak today!';
+    final String body;
+    if (effectiveStreak >= 7) {
+      body = '$effectiveStreak days strong — don\'t break it now! Play today\'s challenge.';
+    } else if (effectiveStreak >= 3) {
+      body = 'Don\'t lose your $effectiveStreak-day streak! Today\'s challenge is waiting.';
+    } else if (effectiveStreak > 0) {
+      body = 'Your daily challenge is waiting! Keep your $effectiveStreak-day streak alive!';
+    } else {
+      body = 'Your daily challenge is waiting! Start a new streak today!';
+    }
 
     final androidDetails = AndroidNotificationDetails(
       _channelId,
