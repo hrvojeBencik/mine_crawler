@@ -1244,6 +1244,20 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       totalCoins += 100;
     }
 
+    // Calculate zone proximity for "one more run" teasers
+    final currentZone = player.deepestZone;
+    const zoneBoundaries = [15, 30, 50, 75, 100];
+    int cellsToNextZone = 0;
+    int nextZone = currentZone + 1;
+    if (currentZone >= 1 && currentZone <= zoneBoundaries.length) {
+      final currentBoundary = zoneBoundaries[currentZone - 1];
+      cellsToNextZone =
+          ((currentBoundary * 2.5) - player.cellsRevealed).round().clamp(1, 15);
+      if (player.cellsRevealed > currentBoundary * 3) {
+        cellsToNextZone = 0;
+      }
+    }
+
     return RunSummary(
       finalScore: player.score,
       cellsRevealed: player.cellsRevealed,
@@ -1261,6 +1275,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       classicSize: state.classicSize,
       isHardcoreMode: state.isHardcoreMode,
       isWeeklyChallenge: state.isWeeklyChallenge,
+      cellsToNextZone: cellsToNextZone,
+      nextZone: nextZone,
     );
   }
 

@@ -16,6 +16,8 @@ import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasou
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/daily_challenge_share.dart';
 import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
+import '../../../achievements/data/datasources/achievements_local_datasource.dart';
+import '../../../statistics/data/datasources/statistics_local_datasource.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/run_summary.dart';
@@ -161,6 +163,50 @@ class _RunOverSheetState extends State<RunOverSheet>
     }
 
     return 'Every run teaches you something. Try again!';
+  }
+
+  String? get _teaserText {
+    final s = _summary;
+
+    // 1. Zone proximity
+    if (s.cellsToNextZone > 0 && s.cellsToNextZone <= 15) {
+      return 'Just ${s.cellsToNextZone} more cells to Zone ${s.nextZone} — you were so close!';
+    }
+
+    // 2. Streak record proximity
+    try {
+      final stats = getIt<StatisticsLocalDataSource>().getStats();
+      final streakDiff = stats.longestStreak - s.longestStreak;
+      if (streakDiff >= 1 && streakDiff <= 5) {
+        return '$streakDiff more cells and you\'d have beaten your best streak!';
+      }
+    } catch (_) {}
+
+    // 3. Score milestone proximity
+    const milestones = [500, 1000, 2500, 5000, 10000, 25000, 50000];
+    for (final milestone in milestones) {
+      if (s.finalScore < milestone) {
+        final diff = milestone - s.finalScore;
+        if (diff <= milestone * 0.1) {
+          return 'Only $diff points from $milestone — one more run!';
+        }
+        break;
+      }
+    }
+
+    // 4. Achievement proximity
+    try {
+      final achievements = getIt<AchievementsLocalDataSource>().getAchievements();
+      for (final a in achievements) {
+        if (!a.isUnlocked && a.progressPercentage > 0.75) {
+          final percent = (a.progressPercentage * 100).round();
+          return '$percent% toward \'${a.title}\' — keep pushing!';
+        }
+      }
+    } catch (_) {}
+
+    // 5. No teaser
+    return null;
   }
 
   Widget _buildChallengeProgress(DailyChallengeGoal goal) {
@@ -478,6 +524,22 @@ class _RunOverSheetState extends State<RunOverSheet>
                                   ),
                                 ),
                               ),
+                              if (_teaserText != null) ...[
+                                const SizedBox(height: 8),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  child: Text(
+                                    _teaserText!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: AppColors.secondary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               if (_summary.isDailyChallenge) ...[
                                 const SizedBox(height: 12),
                                 _buildChallengeProgress(getTodayChallenge(DateTime.now())),

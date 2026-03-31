@@ -23,5 +23,7 @@ abstract class RunSummary with _$RunSummary {
     ClassicSize? classicSize,
     @Default(false) bool isHardcoreMode,
     @Default(false) bool isWeeklyChallenge,
+    @Default(0) int cellsToNextZone,
+    @Default(0) int nextZone,
   }) = _RunSummary;
 }
