@@ -12,10 +12,6 @@ class AdService {
   int _runsCompletedSinceAd = 0;
   static const int _adIntervalRuns = 2;
 
-  AppOpenAd? _appOpenAd;
-  DateTime? _lastAppOpenAdShown;
-  static const _appOpenAdCooldown = Duration(minutes: 5);
-
   VoidCallback? _onRewardedInterstitialCoins;
 
   Future<void> initialize() async {
@@ -23,7 +19,6 @@ class AdService {
       await MobileAds.instance.initialize();
       _initialized = true;
       _loadRewardedInterstitialAd();
-      _loadAppOpenAd();
     } catch (_) {}
   }
 
@@ -38,10 +33,6 @@ class AdService {
   String get _rewardedAdId => Platform.isIOS
       ? AppConstants.adMobRewardedIdIos
       : AppConstants.adMobRewardedIdAndroid;
-
-  String get _appOpenAdId => Platform.isIOS
-      ? AppConstants.adMobAppOpenIdIos
-      : AppConstants.adMobAppOpenIdAndroid;
 
   void _loadRewardedInterstitialAd() {
     if (!_initialized) return;
@@ -116,34 +107,6 @@ class AdService {
     )..load();
   }
 
-  void _loadAppOpenAd() {
-    if (!_initialized) return;
-    AppOpenAd.load(
-      adUnitId: _appOpenAdId,
-      request: const AdRequest(),
-      adLoadCallback: AppOpenAdLoadCallback(
-        onAdLoaded: (ad) => _appOpenAd = ad,
-        onAdFailedToLoad: (error) => _appOpenAd = null,
-      ),
-    );
-  }
-
-  void showAppOpenAd({required bool isPremium}) {
-    if (isPremium || !_initialized) return;
-    if (_appOpenAd == null) return;
-    final now = DateTime.now();
-    if (_lastAppOpenAdShown != null && now.difference(_lastAppOpenAdShown!) < _appOpenAdCooldown) return;
-
-    _appOpenAd!.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) => ad.dispose(),
-      onAdFailedToShowFullScreenContent: (ad, error) => ad.dispose(),
-    );
-    _appOpenAd!.show();
-    _appOpenAd = null;
-    _lastAppOpenAdShown = now;
-    _loadAppOpenAd();
-  }
-
   void loadRewardedAd({required VoidCallback onRewarded, VoidCallback? onFailed}) {
     if (!_initialized) { onFailed?.call(); return; }
     RewardedAd.load(
@@ -165,6 +128,5 @@ class AdService {
 
   void dispose() {
     _rewardedInterstitialAd?.dispose();
-    _appOpenAd?.dispose();
   }
 }

@@ -6,12 +6,8 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:mine_crawler/core/services/ad_service.dart';
-
 import 'app/app.dart';
 import 'app/di.dart';
-import 'features/subscription/presentation/bloc/subscription_bloc.dart';
-import 'features/subscription/presentation/bloc/subscription_state.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/notification_service.dart';
@@ -19,8 +15,6 @@ import 'core/services/remote_config_service.dart';
 import 'firebase_options.dart';
 
 bool _firebaseInitialized = false;
-// ignore: unused_element — held alive intentionally to keep the listener active
-AppLifecycleListener? _appLifecycleListener;
 
 /// iOS 26 simulator ships a broken objective_c.framework dylib.
 /// path_provider_foundation uses it, so Hive.initFlutter() crashes.
@@ -105,18 +99,6 @@ void main() async {
       } catch (e) {
         debugPrint('NotificationService init failed: $e');
       }
-
-      _appLifecycleListener = AppLifecycleListener(
-        onStateChange: (state) {
-          if (state == AppLifecycleState.resumed) {
-            try {
-              final subState = getIt<SubscriptionBloc>().state;
-              final isPremium = subState is SubscriptionLoaded && subState.status.isPremium;
-              getIt<AdService>().showAppOpenAd(isPremium: isPremium);
-            } catch (_) {}
-          }
-        },
-      );
 
       runApp(const MineCrawlerApp());
     },

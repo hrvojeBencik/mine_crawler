@@ -8,7 +8,7 @@
 
 **Streak Protection** — Your daily streak matters. Get timely reminders when your streak is at risk, so you never lose progress by accident.
 
-**Better Ad Experience** — Ads now reward you with coins, blend naturally into the app, and feel less intrusive overall.
+**Better Ad Experience** — Ads now earn you 25 coins each, blend naturally into the app, and feel less intrusive overall.
 
 ## Version
 
