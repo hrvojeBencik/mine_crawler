@@ -30,6 +30,7 @@ import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/hardcore_biome.dart';
 import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
+import '../../domain/entities/run_boost.dart';
 import '../../domain/entities/run_summary.dart';
 import 'game_event.dart';
 import 'game_state.dart';
@@ -146,7 +147,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final classicSize = event.classicSize;
 
     final Board board;
-    final PlayerState player;
+    PlayerState player;
 
     if (classicSize != null && classicSize != ClassicSize.unlimited) {
       // Finite classic board
@@ -163,6 +164,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       board = GameEngine.createBoard(seed);
       player = const PlayerState();
     }
+
+    // Apply pre-run boosts
+    player = _applyBoosts(player, event.boosts, event.hasCoinMultiplier);
 
     _soundService.play(GameSound.buttonTap);
     _soundService.playBiomeAmbient(1);
@@ -195,7 +199,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       seed,
       overrideBiomeResolver: HardcoreBiome.forZone,
     );
-    const player = PlayerState(hp: 1, maxHp: 1);
+    var player = const PlayerState(hp: 1, maxHp: 1);
+
+    // Apply pre-run boosts
+    player = _applyBoosts(player, event.boosts, event.hasCoinMultiplier);
 
     _soundService.play(GameSound.buttonTap);
     _soundService.playBiomeAmbient(1);
@@ -215,6 +222,26 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         isHardcoreMode: true,
       ),
     );
+  }
+
+  PlayerState _applyBoosts(PlayerState player, List<RunBoostType> boosts, bool hasCoinMultiplier) {
+    var p = player;
+    for (final boost in boosts) {
+      switch (boost) {
+        case RunBoostType.scanner:
+          p = p.copyWith(powerUps: [...p.powerUps, const PowerUp(type: PowerUpType.scanner)]);
+        case RunBoostType.shield:
+          p = p.copyWith(shieldActive: true);
+        case RunBoostType.medkit:
+          p = p.copyWith(powerUps: [...p.powerUps, const PowerUp(type: PowerUpType.medkit)]);
+        case RunBoostType.doubleScore:
+          p = p.copyWith(doubleScoreRemaining: 999);
+      }
+    }
+    if (hasCoinMultiplier) {
+      p = p.copyWith(coinMultiplier: 2);
+    }
+    return p;
   }
 
   void _onStartDailyChallenge(
@@ -1239,6 +1266,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     int totalCoins = player.coinsEarned;
     // Score bonus: 1 coin per 20 score points
     totalCoins += player.score ~/ 20;
+    // Apply coin multiplier from pre-run boost
+    totalCoins = totalCoins * player.coinMultiplier;
     // Daily/weekly challenge completion bonus
     if (isCompleted && (state.isDailyChallenge || state.isWeeklyChallenge)) {
       totalCoins += 100;
@@ -1391,8 +1420,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     await _updateAchievements(summary);
 
-    // Show interstitial ad every N runs (non-premium only)
-    _adService.onRunCompleted(isPremium: false);
+    // Show rewarded interstitial ad every N runs (non-premium only)
+    _adService.onRunCompleted(
+      isPremium: false,
+      onCoinsRewarded: () async {
+        await _coinsSource.addCoins(25);
+      },
+    );
   }
 
   /// Submit score to Firestore leaderboard (fire-and-forget).

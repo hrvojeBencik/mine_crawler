@@ -37,8 +37,8 @@ class _HomePageState extends State<HomePage>
   bool _weeklyCompleted = false;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
-  BannerAd? _bannerAd;
-  bool _isBannerLoaded = false;
+  NativeAd? _nativeAd;
+  bool _isNativeAdLoaded = false;
 
   @override
   void initState() {
@@ -51,7 +51,7 @@ class _HomePageState extends State<HomePage>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
     _loadData();
-    _loadBannerAd();
+    _loadNativeAd();
     _maybeShowNotificationPrompt();
   }
 
@@ -63,15 +63,18 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
-    _bannerAd?.dispose();
+    _nativeAd?.dispose();
     _pulseController.dispose();
     super.dispose();
   }
 
-  void _loadBannerAd() {
-    _bannerAd = getIt<AdService>().createBannerAd(
+  void _loadNativeAd() {
+    _nativeAd = getIt<AdService>().createNativeAd(
       onAdLoaded: () {
-        if (mounted) setState(() => _isBannerLoaded = true);
+        if (mounted) setState(() => _isNativeAdLoaded = true);
+      },
+      onAdFailed: () {
+        if (mounted) setState(() => _isNativeAdLoaded = false);
       },
     );
   }
@@ -190,26 +193,24 @@ class _HomePageState extends State<HomePage>
                 _buildHardcoreModeButton(),
               ],
               const SizedBox(height: 28),
+              _buildStreakWarningBanner(),
               _buildDailyChallengeCard(),
               const SizedBox(height: 20),
               _buildLeaderboardButton(),
               const SizedBox(height: 12),
               _buildStatCards(),
-              // Subtle banner ad
-              if (_isBannerLoaded && _bannerAd != null)
+              if (_isNativeAdLoaded && _nativeAd != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 20),
                   child: AnimatedOpacity(
-                    opacity: _isBannerLoaded ? 1.0 : 0.0,
+                    opacity: _isNativeAdLoaded ? 1.0 : 0.0,
                     duration: const Duration(milliseconds: 400),
-                    child: Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          width: 320,
-                          height: 50,
-                          child: AdWidget(ad: _bannerAd!),
-                        ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 120,
+                        child: AdWidget(ad: _nativeAd!),
                       ),
                     ),
                   ),
@@ -650,6 +651,56 @@ class _HomePageState extends State<HomePage>
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStreakWarningBanner() {
+    final streak = _stats.dailyChallengeCurrentStreak;
+    if (streak < 3 || _dailyCompleted) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GestureDetector(
+        onTap: () {
+          context.router.push(const DailyChallengeRoute()).then((_) {
+            if (mounted) _loadData();
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFF8F00).withAlpha(20),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFFF8F00).withAlpha(60)),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.local_fire_department_rounded,
+                color: Color(0xFFFF8F00),
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Your $streak-day streak is at risk! Play today\'s challenge to keep it alive.',
+                  style: const TextStyle(
+                    color: Color(0xFFFFB74D),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFFFFB74D),
+                size: 20,
+              ),
+            ],
           ),
         ),
       ),

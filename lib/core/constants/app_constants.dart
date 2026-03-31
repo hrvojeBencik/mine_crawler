@@ -41,4 +41,31 @@ class AppConstants {
   static const String adMobRewardedIdIos = kDebugMode
       ? 'ca-app-pub-3940256099942544/1712485313'
       : 'ca-app-pub-7471321356104495/2653827571';
+
+  // Native Ad IDs
+  static const String adMobNativeIdAndroid = kDebugMode
+      ? 'ca-app-pub-3940256099942544/2247696110'
+      : 'ca-app-pub-7471321356104495/NATIVE_ANDROID_ID';
+
+  static const String adMobNativeIdIos = kDebugMode
+      ? 'ca-app-pub-3940256099942544/3986624511'
+      : 'ca-app-pub-7471321356104495/NATIVE_IOS_ID';
+
+  // App Open Ad IDs
+  static const String adMobAppOpenIdAndroid = kDebugMode
+      ? 'ca-app-pub-3940256099942544/9257395921'
+      : 'ca-app-pub-7471321356104495/APP_OPEN_ANDROID_ID';
+
+  static const String adMobAppOpenIdIos = kDebugMode
+      ? 'ca-app-pub-3940256099942544/5575463023'
+      : 'ca-app-pub-7471321356104495/APP_OPEN_IOS_ID';
+
+  // Rewarded Interstitial Ad IDs
+  static const String adMobRewardedInterstitialIdAndroid = kDebugMode
+      ? 'ca-app-pub-3940256099942544/5354046379'
+      : 'ca-app-pub-7471321356104495/REWARDED_INTERSTITIAL_ANDROID_ID';
+
+  static const String adMobRewardedInterstitialIdIos = kDebugMode
+      ? 'ca-app-pub-3940256099942544/6978759866'
+      : 'ca-app-pub-7471321356104495/REWARDED_INTERSTITIAL_IOS_ID';
 }

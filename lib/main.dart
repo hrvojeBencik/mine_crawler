@@ -17,6 +17,8 @@ import 'core/services/remote_config_service.dart';
 import 'firebase_options.dart';
 
 bool _firebaseInitialized = false;
+// ignore: unused_element — held alive intentionally to keep the listener active
+AppLifecycleListener? _appLifecycleListener;
 
 /// iOS 26 simulator ships a broken objective_c.framework dylib.
 /// path_provider_foundation uses it, so Hive.initFlutter() crashes.
@@ -101,6 +103,16 @@ void main() async {
       } catch (e) {
         debugPrint('NotificationService init failed: $e');
       }
+
+      _appLifecycleListener = AppLifecycleListener(
+        onStateChange: (state) {
+          if (state == AppLifecycleState.resumed) {
+            try {
+              getIt<AdService>().showAppOpenAd(isPremium: false);
+            } catch (_) {}
+          }
+        },
+      );
 
       runApp(const MineCrawlerApp());
     },
