@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../app/di.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/services/ad_service.dart';
+import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/sound_service.dart';
 import '../../../coins/data/datasources/coins_local_datasource.dart';
 import '../../domain/entities/run_boost.dart';
 
@@ -142,6 +144,7 @@ class _PreRunBoostSheetState extends State<PreRunBoostSheet> {
   }
 
   void _toggleBoost(RunBoostType boost, bool canAfford) {
+    HapticService.instance.light();
     setState(() {
       if (_selected.contains(boost)) {
         _selected.remove(boost);
@@ -156,6 +159,7 @@ class _PreRunBoostSheetState extends State<PreRunBoostSheet> {
     getIt<AdService>().loadRewardedAd(
       onRewarded: () {
         if (mounted) setState(() { _coinMultiplier = true; _isLoadingAd = false; _sessionAdUsed = true; });
+        getIt<AnalyticsService>().logCoinMultiplierWatched();
       },
       onFailed: () {
         if (mounted) setState(() => _isLoadingAd = false);
@@ -164,7 +168,14 @@ class _PreRunBoostSheetState extends State<PreRunBoostSheet> {
   }
 
   void _onStart() {
-    if (_totalCost > 0) getIt<CoinsLocalDataSource>().spendCoins(_totalCost);
+    if (_totalCost > 0) {
+      getIt<CoinsLocalDataSource>().spendCoins(_totalCost);
+      getIt<AnalyticsService>().logBoostPurchased(
+        boostTypes: _selected.map((b) => b.name).toList(),
+        totalCost: _totalCost,
+        coinBalance: _balance - _totalCost,
+      );
+    }
     Navigator.pop(context, PreRunBoostResult(boosts: _selected.toList(), hasCoinMultiplier: _coinMultiplier));
   }
 }

@@ -32,6 +32,9 @@ import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../../domain/entities/run_boost.dart';
 import '../../domain/entities/run_summary.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
+import '../../../../app/di.dart';
 import 'game_event.dart';
 import 'game_state.dart';
 
@@ -1310,6 +1313,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   /// Record stats and achievements at the end of a run.
+  bool _isPremium() {
+    try {
+      final subState = getIt<SubscriptionBloc>().state;
+      if (subState is SubscriptionLoaded) return subState.status.isPremium;
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> _recordRunEnd(RunSummary summary, PlayerState player) async {
     final mode = summary.isDailyChallenge
         ? 'daily'
@@ -1429,10 +1440,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     await _updateAchievements(summary);
 
     // Show rewarded interstitial ad every N runs (non-premium only)
+    final isPremium = _isPremium();
     _adService.onRunCompleted(
-      isPremium: false,
+      isPremium: isPremium,
       onCoinsRewarded: () async {
         await _coinsSource.addCoins(25);
+        // Emit toast so UI can show "+25 coins" feedback
+        // ignore: invalid_use_of_visible_for_testing_member
+        emit(state.copyWith(pendingToast: '+25 coins'));
       },
     );
   }

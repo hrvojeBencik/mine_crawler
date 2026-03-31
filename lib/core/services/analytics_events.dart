@@ -85,6 +85,10 @@ abstract final class AnalyticsEvents {
   static const notificationPromptAccepted = 'notif_prompt_accepted';
   static const notificationPromptDeclined = 'notif_prompt_declined';
 
+  // ─── Pre-Run Boosts ─────────────────────────────────────────
+  static const boostPurchased = 'boost_purchased';
+  static const coinMultiplierWatched = 'coin_multiplier_watched';
+
   // ─── Engagement / Social ────────────────────────────────────
   static const runShared = 'run_shared';
   static const leaderboardViewed = 'leaderboard_viewed';
@@ -143,6 +147,11 @@ abstract final class AnalyticsParams {
   static const achievementId = 'achievement_id';
 
   static const feedbackType = 'feedback_type';
+
+  static const boostType = 'boost_type';
+  static const boostCost = 'boost_cost';
+  static const totalBoostCost = 'total_boost_cost';
+  static const boostCount = 'boost_count';
 
   static const shareType = 'share_type';
   static const shareFormat = 'share_format';

@@ -10,6 +10,8 @@ import 'package:mine_crawler/core/services/ad_service.dart';
 
 import 'app/app.dart';
 import 'app/di.dart';
+import 'features/subscription/presentation/bloc/subscription_bloc.dart';
+import 'features/subscription/presentation/bloc/subscription_state.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/notification_service.dart';
@@ -108,7 +110,9 @@ void main() async {
         onStateChange: (state) {
           if (state == AppLifecycleState.resumed) {
             try {
-              getIt<AdService>().showAppOpenAd(isPremium: false);
+              final subState = getIt<SubscriptionBloc>().state;
+              final isPremium = subState is SubscriptionLoaded && subState.status.isPremium;
+              getIt<AdService>().showAppOpenAd(isPremium: isPremium);
             } catch (_) {}
           }
         },

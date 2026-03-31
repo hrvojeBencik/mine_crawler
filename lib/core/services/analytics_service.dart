@@ -558,4 +558,23 @@ class AnalyticsService {
   Future<void> logStatisticsReset() async {
     await _log(AnalyticsEvents.statisticsReset);
   }
+
+  // ─── Pre-Run Boosts ─────────────────────────────────────────
+
+  Future<void> logBoostPurchased({
+    required List<String> boostTypes,
+    required int totalCost,
+    required int coinBalance,
+  }) async {
+    await _log(AnalyticsEvents.boostPurchased, {
+      AnalyticsParams.boostType: boostTypes.join(','),
+      AnalyticsParams.totalBoostCost: totalCost,
+      AnalyticsParams.coinBalance: coinBalance,
+      AnalyticsParams.boostCount: boostTypes.length,
+    });
+  }
+
+  Future<void> logCoinMultiplierWatched() async {
+    await _log(AnalyticsEvents.coinMultiplierWatched);
+  }
 }
