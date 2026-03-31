@@ -22,5 +22,6 @@ abstract class PlayerState with _$PlayerState {
     @Default(0) int doubleScoreRemaining,
     @Default(false) bool shieldActive,
     @Default(0) int coinsEarned,
+    @Default(1) int coinMultiplier,
   }) = _PlayerState;
 }

@@ -17,6 +17,7 @@ import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../../game/data/datasources/game_save_datasource.dart';
 import '../../../game/domain/entities/classic_config.dart';
+import '../../../game/presentation/widgets/pre_run_boost_sheet.dart';
 import '../../../statistics/data/datasources/statistics_local_datasource.dart';
 import '../../../statistics/domain/entities/game_stats.dart';
 
@@ -301,13 +302,20 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _startGame({ClassicSize? classicSize}) async {
+    final result = await PreRunBoostSheet.show(context);
+    if (result == null) return;
+
     if (_hasSavedGame) {
       try {
         await getIt<GameSaveDataSource>().deleteSave();
       } catch (_) {}
     }
     if (mounted) {
-      await context.router.push(GameRoute(classicSize: classicSize));
+      await context.router.push(GameRoute(
+        classicSize: classicSize,
+        boosts: result.boosts,
+        hasCoinMultiplier: result.hasCoinMultiplier,
+      ));
       _loadData();
     }
   }
@@ -606,8 +614,16 @@ class _HomePageState extends State<HomePage>
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () async {
-              await context.router.push(GameRoute(isHardcoreMode: true));
-              if (mounted) _loadData();
+              final result = await PreRunBoostSheet.show(context);
+              if (result == null) return;
+              if (mounted) {
+                await context.router.push(GameRoute(
+                  isHardcoreMode: true,
+                  boosts: result.boosts,
+                  hasCoinMultiplier: result.hasCoinMultiplier,
+                ));
+                _loadData();
+              }
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),

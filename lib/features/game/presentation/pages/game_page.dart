@@ -15,6 +15,7 @@ import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/cell.dart';
 import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/power_up.dart';
+import '../../domain/entities/run_boost.dart';
 import '../bloc/game_bloc.dart';
 import '../bloc/game_event.dart';
 import '../bloc/game_state.dart';
@@ -40,6 +41,8 @@ class GamePage extends StatelessWidget {
   final DateTime? dailyChallengeDate;
   final DateTime? weeklyChallengeDate;
   final bool isHardcoreMode;
+  final List<RunBoostType> boosts;
+  final bool hasCoinMultiplier;
 
   const GamePage({
     super.key,
@@ -51,6 +54,8 @@ class GamePage extends StatelessWidget {
     this.dailyChallengeDate,
     this.weeklyChallengeDate,
     this.isHardcoreMode = false,
+    this.boosts = const [],
+    this.hasCoinMultiplier = false,
   });
 
   @override
@@ -69,9 +74,9 @@ class GamePage extends StatelessWidget {
             StartWeeklyChallenge(date: weeklyChallengeDate ?? DateTime.now()),
           );
         } else if (isHardcoreMode) {
-          bloc.add(StartHardcoreRun(seed: seed));
+          bloc.add(StartHardcoreRun(seed: seed, boosts: boosts, hasCoinMultiplier: hasCoinMultiplier));
         } else {
-          bloc.add(StartRun(seed: seed, classicSize: classicSize));
+          bloc.add(StartRun(seed: seed, classicSize: classicSize, boosts: boosts, hasCoinMultiplier: hasCoinMultiplier));
         }
         return bloc;
       },

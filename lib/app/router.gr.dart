@@ -10,6 +10,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:auto_route/auto_route.dart' as _i14;
+import 'package:collection/collection.dart' as _i18;
 import 'package:flutter/foundation.dart' as _i15;
 import 'package:mine_crawler/features/achievements/presentation/pages/achievements_page.dart'
     as _i1;
@@ -19,6 +20,8 @@ import 'package:mine_crawler/features/dashboard/presentation/pages/dashboard_pag
     as _i3;
 import 'package:mine_crawler/features/game/domain/entities/classic_config.dart'
     as _i16;
+import 'package:mine_crawler/features/game/domain/entities/run_boost.dart'
+    as _i17;
 import 'package:mine_crawler/features/game/presentation/pages/game_page.dart'
     as _i5;
 import 'package:mine_crawler/features/home/presentation/pages/home_page.dart'
@@ -117,6 +120,8 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
     DateTime? dailyChallengeDate,
     DateTime? weeklyChallengeDate,
     bool isHardcoreMode = false,
+    List<_i17.RunBoostType> boosts = const [],
+    bool hasCoinMultiplier = false,
     List<_i14.PageRouteInfo>? children,
   }) : super(
          GameRoute.name,
@@ -130,6 +135,8 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
            dailyChallengeDate: dailyChallengeDate,
            weeklyChallengeDate: weeklyChallengeDate,
            isHardcoreMode: isHardcoreMode,
+           boosts: boosts,
+           hasCoinMultiplier: hasCoinMultiplier,
          ),
          initialChildren: children,
        );
@@ -152,6 +159,8 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
         dailyChallengeDate: args.dailyChallengeDate,
         weeklyChallengeDate: args.weeklyChallengeDate,
         isHardcoreMode: args.isHardcoreMode,
+        boosts: args.boosts,
+        hasCoinMultiplier: args.hasCoinMultiplier,
       );
     },
   );
@@ -168,6 +177,8 @@ class GameRouteArgs {
     this.dailyChallengeDate,
     this.weeklyChallengeDate,
     this.isHardcoreMode = false,
+    this.boosts = const [],
+    this.hasCoinMultiplier = false,
   });
 
   final _i15.Key? key;
@@ -188,9 +199,13 @@ class GameRouteArgs {
 
   final bool isHardcoreMode;
 
+  final List<_i17.RunBoostType> boosts;
+
+  final bool hasCoinMultiplier;
+
   @override
   String toString() {
-    return 'GameRouteArgs{key: $key, seed: $seed, isDailyChallenge: $isDailyChallenge, isWeeklyChallenge: $isWeeklyChallenge, resumeSaved: $resumeSaved, classicSize: $classicSize, dailyChallengeDate: $dailyChallengeDate, weeklyChallengeDate: $weeklyChallengeDate, isHardcoreMode: $isHardcoreMode}';
+    return 'GameRouteArgs{key: $key, seed: $seed, isDailyChallenge: $isDailyChallenge, isWeeklyChallenge: $isWeeklyChallenge, resumeSaved: $resumeSaved, classicSize: $classicSize, dailyChallengeDate: $dailyChallengeDate, weeklyChallengeDate: $weeklyChallengeDate, isHardcoreMode: $isHardcoreMode, boosts: $boosts, hasCoinMultiplier: $hasCoinMultiplier}';
   }
 
   @override
@@ -205,7 +220,12 @@ class GameRouteArgs {
         classicSize == other.classicSize &&
         dailyChallengeDate == other.dailyChallengeDate &&
         weeklyChallengeDate == other.weeklyChallengeDate &&
-        isHardcoreMode == other.isHardcoreMode;
+        isHardcoreMode == other.isHardcoreMode &&
+        const _i18.ListEquality<_i17.RunBoostType>().equals(
+          boosts,
+          other.boosts,
+        ) &&
+        hasCoinMultiplier == other.hasCoinMultiplier;
   }
 
   @override
@@ -218,7 +238,9 @@ class GameRouteArgs {
       classicSize.hashCode ^
       dailyChallengeDate.hashCode ^
       weeklyChallengeDate.hashCode ^
-      isHardcoreMode.hashCode;
+      isHardcoreMode.hashCode ^
+      const _i18.ListEquality<_i17.RunBoostType>().hash(boosts) ^
+      hasCoinMultiplier.hashCode;
 }
 
 /// generated route for

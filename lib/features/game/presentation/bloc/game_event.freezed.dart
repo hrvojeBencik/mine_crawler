@@ -197,11 +197,11 @@ return clearPendingToast(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int? seed,  ClassicSize? classicSize)?  startRun,TResult Function( int? seed)?  startHardcoreRun,TResult Function( DateTime date)?  startDailyChallenge,TResult Function( DateTime date)?  startWeeklyChallenge,TResult Function( int row,  int col)?  revealCell,TResult Function( int row,  int col)?  chordReveal,TResult Function( int row,  int col)?  toggleFlag,TResult Function( double dx,  double dy)?  panViewport,TResult Function( double zoomDelta)?  zoomViewport,TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult Function( int slotIndex)?  activatePowerUp,TResult Function( int row,  int col)?  usePowerUpOnCell,TResult Function()?  dismissLootPopup,TResult Function()?  collectLoot,TResult Function()?  continuePlaying,TResult Function()?  pause,TResult Function()?  resume,TResult Function()?  retry,TResult Function()?  quitRun,TResult Function()?  dismissMineHitOverlay,TResult Function()?  dismissZoneTransition,TResult Function()?  dismissBiomeCleared,TResult Function()?  resumeSavedGame,TResult Function()?  saveGame,TResult Function( PowerUpType powerUpType)?  devAddPowerUp,TResult Function( int hp)?  devSetHp,TResult Function()?  clearPendingToast,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int? seed,  ClassicSize? classicSize,  List<RunBoostType> boosts,  bool hasCoinMultiplier)?  startRun,TResult Function( int? seed,  List<RunBoostType> boosts,  bool hasCoinMultiplier)?  startHardcoreRun,TResult Function( DateTime date)?  startDailyChallenge,TResult Function( DateTime date)?  startWeeklyChallenge,TResult Function( int row,  int col)?  revealCell,TResult Function( int row,  int col)?  chordReveal,TResult Function( int row,  int col)?  toggleFlag,TResult Function( double dx,  double dy)?  panViewport,TResult Function( double zoomDelta)?  zoomViewport,TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult Function( int slotIndex)?  activatePowerUp,TResult Function( int row,  int col)?  usePowerUpOnCell,TResult Function()?  dismissLootPopup,TResult Function()?  collectLoot,TResult Function()?  continuePlaying,TResult Function()?  pause,TResult Function()?  resume,TResult Function()?  retry,TResult Function()?  quitRun,TResult Function()?  dismissMineHitOverlay,TResult Function()?  dismissZoneTransition,TResult Function()?  dismissBiomeCleared,TResult Function()?  resumeSavedGame,TResult Function()?  saveGame,TResult Function( PowerUpType powerUpType)?  devAddPowerUp,TResult Function( int hp)?  devSetHp,TResult Function()?  clearPendingToast,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case StartRun() when startRun != null:
-return startRun(_that.seed,_that.classicSize);case StartHardcoreRun() when startHardcoreRun != null:
-return startHardcoreRun(_that.seed);case StartDailyChallenge() when startDailyChallenge != null:
+return startRun(_that.seed,_that.classicSize,_that.boosts,_that.hasCoinMultiplier);case StartHardcoreRun() when startHardcoreRun != null:
+return startHardcoreRun(_that.seed,_that.boosts,_that.hasCoinMultiplier);case StartDailyChallenge() when startDailyChallenge != null:
 return startDailyChallenge(_that.date);case StartWeeklyChallenge() when startWeeklyChallenge != null:
 return startWeeklyChallenge(_that.date);case RevealCell() when revealCell != null:
 return revealCell(_that.row,_that.col);case ChordReveal() when chordReveal != null:
@@ -244,11 +244,11 @@ return clearPendingToast();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int? seed,  ClassicSize? classicSize)  startRun,required TResult Function( int? seed)  startHardcoreRun,required TResult Function( DateTime date)  startDailyChallenge,required TResult Function( DateTime date)  startWeeklyChallenge,required TResult Function( int row,  int col)  revealCell,required TResult Function( int row,  int col)  chordReveal,required TResult Function( int row,  int col)  toggleFlag,required TResult Function( double dx,  double dy)  panViewport,required TResult Function( double zoomDelta)  zoomViewport,required TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)  setViewport,required TResult Function( int slotIndex)  activatePowerUp,required TResult Function( int row,  int col)  usePowerUpOnCell,required TResult Function()  dismissLootPopup,required TResult Function()  collectLoot,required TResult Function()  continuePlaying,required TResult Function()  pause,required TResult Function()  resume,required TResult Function()  retry,required TResult Function()  quitRun,required TResult Function()  dismissMineHitOverlay,required TResult Function()  dismissZoneTransition,required TResult Function()  dismissBiomeCleared,required TResult Function()  resumeSavedGame,required TResult Function()  saveGame,required TResult Function( PowerUpType powerUpType)  devAddPowerUp,required TResult Function( int hp)  devSetHp,required TResult Function()  clearPendingToast,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int? seed,  ClassicSize? classicSize,  List<RunBoostType> boosts,  bool hasCoinMultiplier)  startRun,required TResult Function( int? seed,  List<RunBoostType> boosts,  bool hasCoinMultiplier)  startHardcoreRun,required TResult Function( DateTime date)  startDailyChallenge,required TResult Function( DateTime date)  startWeeklyChallenge,required TResult Function( int row,  int col)  revealCell,required TResult Function( int row,  int col)  chordReveal,required TResult Function( int row,  int col)  toggleFlag,required TResult Function( double dx,  double dy)  panViewport,required TResult Function( double zoomDelta)  zoomViewport,required TResult Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)  setViewport,required TResult Function( int slotIndex)  activatePowerUp,required TResult Function( int row,  int col)  usePowerUpOnCell,required TResult Function()  dismissLootPopup,required TResult Function()  collectLoot,required TResult Function()  continuePlaying,required TResult Function()  pause,required TResult Function()  resume,required TResult Function()  retry,required TResult Function()  quitRun,required TResult Function()  dismissMineHitOverlay,required TResult Function()  dismissZoneTransition,required TResult Function()  dismissBiomeCleared,required TResult Function()  resumeSavedGame,required TResult Function()  saveGame,required TResult Function( PowerUpType powerUpType)  devAddPowerUp,required TResult Function( int hp)  devSetHp,required TResult Function()  clearPendingToast,}) {final _that = this;
 switch (_that) {
 case StartRun():
-return startRun(_that.seed,_that.classicSize);case StartHardcoreRun():
-return startHardcoreRun(_that.seed);case StartDailyChallenge():
+return startRun(_that.seed,_that.classicSize,_that.boosts,_that.hasCoinMultiplier);case StartHardcoreRun():
+return startHardcoreRun(_that.seed,_that.boosts,_that.hasCoinMultiplier);case StartDailyChallenge():
 return startDailyChallenge(_that.date);case StartWeeklyChallenge():
 return startWeeklyChallenge(_that.date);case RevealCell():
 return revealCell(_that.row,_that.col);case ChordReveal():
@@ -290,11 +290,11 @@ return clearPendingToast();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int? seed,  ClassicSize? classicSize)?  startRun,TResult? Function( int? seed)?  startHardcoreRun,TResult? Function( DateTime date)?  startDailyChallenge,TResult? Function( DateTime date)?  startWeeklyChallenge,TResult? Function( int row,  int col)?  revealCell,TResult? Function( int row,  int col)?  chordReveal,TResult? Function( int row,  int col)?  toggleFlag,TResult? Function( double dx,  double dy)?  panViewport,TResult? Function( double zoomDelta)?  zoomViewport,TResult? Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult? Function( int slotIndex)?  activatePowerUp,TResult? Function( int row,  int col)?  usePowerUpOnCell,TResult? Function()?  dismissLootPopup,TResult? Function()?  collectLoot,TResult? Function()?  continuePlaying,TResult? Function()?  pause,TResult? Function()?  resume,TResult? Function()?  retry,TResult? Function()?  quitRun,TResult? Function()?  dismissMineHitOverlay,TResult? Function()?  dismissZoneTransition,TResult? Function()?  dismissBiomeCleared,TResult? Function()?  resumeSavedGame,TResult? Function()?  saveGame,TResult? Function( PowerUpType powerUpType)?  devAddPowerUp,TResult? Function( int hp)?  devSetHp,TResult? Function()?  clearPendingToast,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int? seed,  ClassicSize? classicSize,  List<RunBoostType> boosts,  bool hasCoinMultiplier)?  startRun,TResult? Function( int? seed,  List<RunBoostType> boosts,  bool hasCoinMultiplier)?  startHardcoreRun,TResult? Function( DateTime date)?  startDailyChallenge,TResult? Function( DateTime date)?  startWeeklyChallenge,TResult? Function( int row,  int col)?  revealCell,TResult? Function( int row,  int col)?  chordReveal,TResult? Function( int row,  int col)?  toggleFlag,TResult? Function( double dx,  double dy)?  panViewport,TResult? Function( double zoomDelta)?  zoomViewport,TResult? Function( double viewportX,  double viewportY,  double zoomLevel,  double screenWidth,  double screenHeight)?  setViewport,TResult? Function( int slotIndex)?  activatePowerUp,TResult? Function( int row,  int col)?  usePowerUpOnCell,TResult? Function()?  dismissLootPopup,TResult? Function()?  collectLoot,TResult? Function()?  continuePlaying,TResult? Function()?  pause,TResult? Function()?  resume,TResult? Function()?  retry,TResult? Function()?  quitRun,TResult? Function()?  dismissMineHitOverlay,TResult? Function()?  dismissZoneTransition,TResult? Function()?  dismissBiomeCleared,TResult? Function()?  resumeSavedGame,TResult? Function()?  saveGame,TResult? Function( PowerUpType powerUpType)?  devAddPowerUp,TResult? Function( int hp)?  devSetHp,TResult? Function()?  clearPendingToast,}) {final _that = this;
 switch (_that) {
 case StartRun() when startRun != null:
-return startRun(_that.seed,_that.classicSize);case StartHardcoreRun() when startHardcoreRun != null:
-return startHardcoreRun(_that.seed);case StartDailyChallenge() when startDailyChallenge != null:
+return startRun(_that.seed,_that.classicSize,_that.boosts,_that.hasCoinMultiplier);case StartHardcoreRun() when startHardcoreRun != null:
+return startHardcoreRun(_that.seed,_that.boosts,_that.hasCoinMultiplier);case StartDailyChallenge() when startDailyChallenge != null:
 return startDailyChallenge(_that.date);case StartWeeklyChallenge() when startWeeklyChallenge != null:
 return startWeeklyChallenge(_that.date);case RevealCell() when revealCell != null:
 return revealCell(_that.row,_that.col);case ChordReveal() when chordReveal != null:
@@ -331,11 +331,19 @@ return clearPendingToast();case _:
 
 
 class StartRun implements GameEvent {
-  const StartRun({this.seed, this.classicSize});
+  const StartRun({this.seed, this.classicSize, final  List<RunBoostType> boosts = const [], this.hasCoinMultiplier = false}): _boosts = boosts;
   
 
  final  int? seed;
  final  ClassicSize? classicSize;
+ final  List<RunBoostType> _boosts;
+@JsonKey() List<RunBoostType> get boosts {
+  if (_boosts is EqualUnmodifiableListView) return _boosts;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_boosts);
+}
+
+@JsonKey() final  bool hasCoinMultiplier;
 
 /// Create a copy of GameEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -347,16 +355,16 @@ $StartRunCopyWith<StartRun> get copyWith => _$StartRunCopyWithImpl<StartRun>(thi
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is StartRun&&(identical(other.seed, seed) || other.seed == seed)&&(identical(other.classicSize, classicSize) || other.classicSize == classicSize));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is StartRun&&(identical(other.seed, seed) || other.seed == seed)&&(identical(other.classicSize, classicSize) || other.classicSize == classicSize)&&const DeepCollectionEquality().equals(other._boosts, _boosts)&&(identical(other.hasCoinMultiplier, hasCoinMultiplier) || other.hasCoinMultiplier == hasCoinMultiplier));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,seed,classicSize);
+int get hashCode => Object.hash(runtimeType,seed,classicSize,const DeepCollectionEquality().hash(_boosts),hasCoinMultiplier);
 
 @override
 String toString() {
-  return 'GameEvent.startRun(seed: $seed, classicSize: $classicSize)';
+  return 'GameEvent.startRun(seed: $seed, classicSize: $classicSize, boosts: $boosts, hasCoinMultiplier: $hasCoinMultiplier)';
 }
 
 
@@ -367,7 +375,7 @@ abstract mixin class $StartRunCopyWith<$Res> implements $GameEventCopyWith<$Res>
   factory $StartRunCopyWith(StartRun value, $Res Function(StartRun) _then) = _$StartRunCopyWithImpl;
 @useResult
 $Res call({
- int? seed, ClassicSize? classicSize
+ int? seed, ClassicSize? classicSize, List<RunBoostType> boosts, bool hasCoinMultiplier
 });
 
 
@@ -384,11 +392,13 @@ class _$StartRunCopyWithImpl<$Res>
 
 /// Create a copy of GameEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? seed = freezed,Object? classicSize = freezed,}) {
+@pragma('vm:prefer-inline') $Res call({Object? seed = freezed,Object? classicSize = freezed,Object? boosts = null,Object? hasCoinMultiplier = null,}) {
   return _then(StartRun(
 seed: freezed == seed ? _self.seed : seed // ignore: cast_nullable_to_non_nullable
 as int?,classicSize: freezed == classicSize ? _self.classicSize : classicSize // ignore: cast_nullable_to_non_nullable
-as ClassicSize?,
+as ClassicSize?,boosts: null == boosts ? _self._boosts : boosts // ignore: cast_nullable_to_non_nullable
+as List<RunBoostType>,hasCoinMultiplier: null == hasCoinMultiplier ? _self.hasCoinMultiplier : hasCoinMultiplier // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -399,10 +409,18 @@ as ClassicSize?,
 
 
 class StartHardcoreRun implements GameEvent {
-  const StartHardcoreRun({this.seed});
+  const StartHardcoreRun({this.seed, final  List<RunBoostType> boosts = const [], this.hasCoinMultiplier = false}): _boosts = boosts;
   
 
  final  int? seed;
+ final  List<RunBoostType> _boosts;
+@JsonKey() List<RunBoostType> get boosts {
+  if (_boosts is EqualUnmodifiableListView) return _boosts;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_boosts);
+}
+
+@JsonKey() final  bool hasCoinMultiplier;
 
 /// Create a copy of GameEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -414,16 +432,16 @@ $StartHardcoreRunCopyWith<StartHardcoreRun> get copyWith => _$StartHardcoreRunCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is StartHardcoreRun&&(identical(other.seed, seed) || other.seed == seed));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is StartHardcoreRun&&(identical(other.seed, seed) || other.seed == seed)&&const DeepCollectionEquality().equals(other._boosts, _boosts)&&(identical(other.hasCoinMultiplier, hasCoinMultiplier) || other.hasCoinMultiplier == hasCoinMultiplier));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,seed);
+int get hashCode => Object.hash(runtimeType,seed,const DeepCollectionEquality().hash(_boosts),hasCoinMultiplier);
 
 @override
 String toString() {
-  return 'GameEvent.startHardcoreRun(seed: $seed)';
+  return 'GameEvent.startHardcoreRun(seed: $seed, boosts: $boosts, hasCoinMultiplier: $hasCoinMultiplier)';
 }
 
 
@@ -434,7 +452,7 @@ abstract mixin class $StartHardcoreRunCopyWith<$Res> implements $GameEventCopyWi
   factory $StartHardcoreRunCopyWith(StartHardcoreRun value, $Res Function(StartHardcoreRun) _then) = _$StartHardcoreRunCopyWithImpl;
 @useResult
 $Res call({
- int? seed
+ int? seed, List<RunBoostType> boosts, bool hasCoinMultiplier
 });
 
 
@@ -451,10 +469,12 @@ class _$StartHardcoreRunCopyWithImpl<$Res>
 
 /// Create a copy of GameEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? seed = freezed,}) {
+@pragma('vm:prefer-inline') $Res call({Object? seed = freezed,Object? boosts = null,Object? hasCoinMultiplier = null,}) {
   return _then(StartHardcoreRun(
 seed: freezed == seed ? _self.seed : seed // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,boosts: null == boosts ? _self._boosts : boosts // ignore: cast_nullable_to_non_nullable
+as List<RunBoostType>,hasCoinMultiplier: null == hasCoinMultiplier ? _self.hasCoinMultiplier : hasCoinMultiplier // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
