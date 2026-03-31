@@ -18,12 +18,20 @@ class RateAppService {
 
   Box get _box => Hive.box(AppConstants.hiveSettingsBox);
 
-  /// Call after a daily challenge completion. Shows the review dialog
-  /// if conditions are met.
+  /// Call after a daily challenge completion (streak-gated).
   Future<void> maybeRequestReview({required int currentStreak}) async {
     // Only prompt when streak is 3+ (user is engaged & happy)
     if (currentStreak < 3) return;
+    await _tryRequestReview();
+  }
 
+  /// Call after a positive completion (weekly challenge, classic board clear).
+  /// No streak gate — completing these is already a positive moment.
+  Future<void> maybeRequestReviewOnCompletion() async {
+    await _tryRequestReview();
+  }
+
+  Future<void> _tryRequestReview() async {
     final promptCount = _box.get(_promptCountKey, defaultValue: 0) as int;
     if (promptCount >= _maxPrompts) return;
 

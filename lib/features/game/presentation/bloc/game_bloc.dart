@@ -1410,7 +1410,15 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         if (idxWeekly >= 0) {
           await _achievementsSource.updateProgress('weekly_5_completions', allAchs[idxWeekly].progress + 1);
         }
+
+        // Prompt for app review after completed weekly challenge
+        RateAppService.instance.maybeRequestReviewOnCompletion();
       }
+    }
+
+    // Prompt for app review after classic board clear
+    if (summary.isCompleted && summary.classicSize != null && !summary.isDailyChallenge && !summary.isWeeklyChallenge) {
+      RateAppService.instance.maybeRequestReviewOnCompletion();
     }
 
     // Submit score to leaderboard (endless + classic only, not daily/weekly)
