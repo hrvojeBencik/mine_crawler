@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -6,8 +8,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../onboarding/data/datasources/onboarding_local_datasource.dart';
-import 'dart:async';
-
 import '../bloc/game_bloc.dart';
 import '../bloc/game_state.dart';
 
@@ -80,16 +80,14 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
       vsync: this,
       duration: const Duration(milliseconds: 400),
     );
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 1),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _slideController,
-      curve: Curves.easeOutCubic,
-    ));
-    _fadeAnimation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _slideController, curve: Curves.easeOut),
-    );
+    _slideAnimation = Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _slideController, curve: Curves.easeOutCubic),
+        );
+    _fadeAnimation = Tween<double>(
+      begin: 0,
+      end: 1,
+    ).animate(CurvedAnimation(parent: _slideController, curve: Curves.easeOut));
   }
 
   StreamSubscription<GameState>? _blocSub;
@@ -104,11 +102,12 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
         _showIfNeeded(bloc.state.isHardcoreMode);
       } else {
         // Wait for the first playing state to know the actual game mode
-        _blocSub = bloc.stream.firstWhere(
-          (s) => s.status == GameStatus.playing,
-        ).asStream().listen((state) {
-          if (mounted) _showIfNeeded(state.isHardcoreMode);
-        });
+        _blocSub = bloc.stream
+            .firstWhere((s) => s.status == GameStatus.playing)
+            .asStream()
+            .listen((state) {
+              if (mounted) _showIfNeeded(state.isHardcoreMode);
+            });
       }
     }
   }
@@ -165,10 +164,7 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
   Widget build(BuildContext context) {
     // Always return Positioned to avoid breaking the parent Stack layout
     if (!_visible) {
-      return const Positioned(
-        bottom: 0,
-        child: SizedBox.shrink(),
-      );
+      return const Positioned(bottom: 0, child: SizedBox.shrink());
     }
 
     final bottomPadding = MediaQuery.of(context).padding.bottom;
@@ -231,8 +227,8 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
                             _currentPage < slides.length - 1
                                 ? 'Next'
                                 : _isHardcoreTutorial
-                                    ? 'Enter Hardcore'
-                                    : 'Start Crawling',
+                                ? 'Enter Hardcore'
+                                : 'Start Crawling',
                             key: ValueKey<int>(_currentPage),
                             style: const TextStyle(
                               color: AppColors.textPrimary,

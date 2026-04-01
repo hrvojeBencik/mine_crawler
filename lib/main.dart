@@ -6,6 +6,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:mine_crawler/core/services/ad_service.dart';
 import 'app/app.dart';
 import 'app/di.dart';
 import 'core/constants/app_constants.dart';

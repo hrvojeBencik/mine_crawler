@@ -14,19 +14,3 @@
 
 - **Version Name:** 1.2.0
 - **Build Number:** 9
-
-## Pre-Release Checklist
-
-- [ ] Replace placeholder production ad IDs in `app_constants.dart`:
-  - Native Ad (Android + iOS)
-  - App Open Ad (Android + iOS)
-  - Rewarded Interstitial (Android + iOS)
-- [ ] Create new ad units in AdMob console
-- [ ] Test all ad placements on real devices
-- [ ] Verify premium users see no ads
-- [ ] Test pre-run boost sheet coin deduction
-- [ ] Verify coin multiplier doubles earnings correctly
-- [ ] Check streak warning shows correctly for streak >= 3
-- [ ] Run full QA pass on all game modes
-- [ ] Build release APK/IPA
-- [ ] Submit to App Store Connect and Google Play Console
