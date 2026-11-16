@@ -48,7 +48,7 @@ dependencies:
   google_mobile_ads: ^7.0.0
 
   # IAP / Subscription
-  purchases_flutter: ^9.13.1
+  purchases_flutter: ^11.0.2
 
   # Sound
   audioplayers: ^6.6.0
@@ -71,6 +71,10 @@ dev_dependencies:
   auto_route_generator: ^10.5.0
 
 flutter:
+  # google_mobile_ads is CocoaPods-only; mixing it with Swift Package Manager
+  # plugins fails pod install, so every iOS plugin goes through CocoaPods.
+  config:
+    enable-swift-package-manager: false
   uses-material-design: true
   assets:
     - assets/audio/
