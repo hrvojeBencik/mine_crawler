@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../core/constants/store_links.dart';
 import '../../../../app/di.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
@@ -321,7 +322,10 @@ class _RunOverSheetState extends State<RunOverSheet>
       dailyStreak: shareStreak,
     );
 
-    final shared = await ShareImageService.shareWidget(shareCard);
+    final shared = await ShareImageService.shareWidget(
+      shareCard,
+      text: StoreLinks.withLink(_shareLine(s)),
+    );
 
     analytics.logRunShared(
       shareType: s.isDailyChallenge
@@ -362,7 +366,14 @@ class _RunOverSheetState extends State<RunOverSheet>
       ..writeln()
       ..writeln('How deep can you crawl?');
 
-    Share.share(text.toString(), subject: 'Mine Crawler');
+    Share.share(StoreLinks.withLink(text.toString()), subject: 'Mine Crawler');
+  }
+
+  /// The one line of text sent along with the share picture.
+  static String _shareLine(RunSummary s) {
+    if (s.isDailyChallenge) return 'My Mine Crawler daily challenge. Can you beat it?';
+    if (s.isWeeklyChallenge) return 'My Mine Crawler weekly challenge. Can you beat it?';
+    return 'I scored ${s.finalScore} in Mine Crawler. How deep can you crawl?';
   }
 
   void _showDevSummaryEditor(BuildContext context) {

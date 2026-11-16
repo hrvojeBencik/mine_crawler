@@ -91,6 +91,9 @@ abstract final class AnalyticsEvents {
 
   // ─── Engagement / Social ────────────────────────────────────
   static const runShared = 'run_shared';
+  static const appShared = 'app_shared';
+  static const rateOpened = 'rate_opened';
+  static const promoTapped = 'promo_tapped';
   static const leaderboardViewed = 'leaderboard_viewed';
   static const statisticsViewed = 'statistics_viewed';
   static const statisticsReset = 'statistics_reset';

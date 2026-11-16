@@ -1432,6 +1432,17 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       RateAppService.instance.maybeRequestReviewOnCompletion();
     }
 
+    // Prompt for app review after a new personal best in adventure mode.
+    if (summary.isNewBest &&
+        summary.classicSize == null &&
+        !summary.isDailyChallenge &&
+        !summary.isWeeklyChallenge) {
+      RateAppService.instance.maybeRequestReviewOnPersonalBest(
+        totalRuns: _statsSource.getStats().totalRunsPlayed,
+        deepestZone: summary.deepestZone,
+      );
+    }
+
     // Submit score to leaderboard (endless + classic only, not daily/weekly)
     if (!summary.isDailyChallenge && !summary.isWeeklyChallenge && summary.finalScore > 0) {
       _submitToLeaderboard(summary);

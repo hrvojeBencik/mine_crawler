@@ -21,6 +21,7 @@ class ShareImageService {
     Size logicalSize = const Size(1080, 1080),
     double pixelRatio = 2.0,
     String subject = 'Mine Crawler',
+    String? text,
   }) async {
     try {
       final image = await _renderWidgetToImage(
@@ -40,6 +41,7 @@ class ShareImageService {
       await Share.shareXFiles(
         [XFile(file.path)],
         subject: subject,
+        text: text,
       );
 
       return true;

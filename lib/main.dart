@@ -9,6 +9,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:mine_crawler/core/services/ad_service.dart';
 import 'app/app.dart';
 import 'app/di.dart';
+import 'core/services/more_games_service.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/notification_service.dart';
@@ -100,6 +101,9 @@ void main() async {
       } catch (e) {
         debugPrint('NotificationService init failed: $e');
       }
+
+      // Cross-promotion list: loads in the background, never blocks launch.
+      unawaited(MoreGamesService.instance.init());
 
       runApp(const MineCrawlerApp());
     },

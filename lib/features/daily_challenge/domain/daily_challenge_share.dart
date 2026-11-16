@@ -1,3 +1,4 @@
+import '../../../core/constants/store_links.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../game/domain/entities/run_summary.dart';
@@ -42,7 +43,7 @@ class DailyChallengeShare {
     buf.writeln();
     buf.write('How deep can you crawl?');
 
-    return buf.toString();
+    return StoreLinks.withLink(buf.toString());
   }
 
   /// Share the daily challenge result via the system share sheet.
@@ -83,6 +84,9 @@ class DailyChallengeShare {
     buf.writeln();
     buf.write('How deep can you crawl?');
 
-    await Share.share(buf.toString(), subject: 'Mine Crawler Daily');
+    await Share.share(
+      StoreLinks.withLink(buf.toString()),
+      subject: 'Mine Crawler Daily',
+    );
   }
 }

@@ -928,7 +928,14 @@ class GameEngine {
       final unflagged = cell.copyWith(state: CellState.unrevealed);
       return (
         updateCell(updatedBoard, unflagged),
-        player.copyWith(flagsPlaced: player.flagsPlaced - 1),
+        // Removing a flag from a mine takes the credit back, so one mine
+        // cannot be flagged over and over to finish a "flag N mines" goal.
+        player.copyWith(
+          flagsPlaced: player.flagsPlaced > 0 ? player.flagsPlaced - 1 : 0,
+          correctFlags: cell.hasMine && player.correctFlags > 0
+              ? player.correctFlags - 1
+              : player.correctFlags,
+        ),
       );
     }
 
