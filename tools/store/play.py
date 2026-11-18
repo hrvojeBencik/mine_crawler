@@ -37,11 +37,51 @@ def call(method, path, body=None, raw=None, ctype="application/json", base=API):
     req = urllib.request.Request(base + path, data=data, method=method,
                                  headers={"Authorization": "Bearer " + token(), "Content-Type": ctype})
     try:
-        with urllib.request.urlopen(req, timeout=600) as r:
+        with urllib.request.urlopen(req, timeout=3600) as r:
             t = r.read()
             return json.loads(t) if t else {}
     except urllib.error.HTTPError as e:
         return {"http_error": e.code, "body": e.read().decode()[:3000]}
+
+
+def upload_resumable(path, filename, ctype="application/octet-stream", chunk=8 * 1024 * 1024):
+    """Resumable upload in chunks, with progress; a single-request upload of a large bundle can stall."""
+    import http.client
+    size = os.path.getsize(filename)
+    sep = "&" if "?" in path else "?"
+    req = urllib.request.Request(UPLOAD + path + sep + "uploadType=resumable", data=b"", method="POST",
+                                 headers={"Authorization": "Bearer " + token(), "X-Upload-Content-Type": ctype,
+                                          "X-Upload-Content-Length": str(size), "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        session = urllib.parse.urlsplit(r.headers["Location"])
+    target = session.path + ("?" + session.query if session.query else "")
+    sent = 0
+    with open(filename, "rb") as f:
+        while True:
+            f.seek(sent)
+            part = f.read(chunk)
+            end = sent + len(part) - 1
+            for attempt in range(5):
+                conn = http.client.HTTPSConnection(session.netloc, timeout=300)
+                try:
+                    conn.request("PUT", target, body=part, headers={"Authorization": "Bearer " + token(),
+                                 "Content-Length": str(len(part)), "Content-Range": "bytes %d-%d/%d" % (sent, end, size)})
+                    resp = conn.getresponse()
+                    body, status, rng = resp.read(), resp.status, resp.getheader("Range")
+                    break
+                except (TimeoutError, OSError) as e:
+                    print("  chunk retry", attempt + 1, e, flush=True)
+                finally:
+                    conn.close()
+            else:
+                raise SystemExit("upload failed after retries")
+            if status in (200, 201):
+                print("  uploaded %d/%d bytes" % (size, size), flush=True)
+                return json.loads(body)
+            if status != 308:
+                return {"http_error": status, "body": body.decode()[:3000]}
+            sent = int(rng.split("-")[1]) + 1 if rng else 0
+            print("  uploaded %d/%d MB" % (sent // 1048576, size // 1048576), flush=True)
 
 
 if __name__ == "__main__":

@@ -131,8 +131,7 @@ def play_listings(dry):
 
 def play_release(aab, version, dry):
     edit = ok(play.call("POST", "/edits", {}), "edit")["id"]
-    bundle = ok(play.call("POST", "/edits/%s/bundles?uploadType=media" % edit, raw=open(aab, "rb").read(),
-                          ctype="application/octet-stream", base=play.UPLOAD), "upload bundle")
+    bundle = ok(play.upload_resumable("/edits/%s/bundles" % edit, aab), "upload bundle")
     code = bundle["versionCode"]
     print("uploaded version code", code)
     notes = []
