@@ -50,6 +50,8 @@ import '../features/leaderboard/presentation/bloc/leaderboard_bloc.dart'
     as _i239;
 import '../features/onboarding/data/datasources/onboarding_local_datasource.dart'
     as _i869;
+import '../features/quests/data/datasources/daily_quests_local_datasource.dart'
+    as _i729;
 import '../features/skins/data/datasources/skins_local_datasource.dart'
     as _i945;
 import '../features/statistics/data/datasources/statistics_local_datasource.dart'
@@ -62,6 +64,8 @@ import '../features/subscription/domain/repositories/subscription_repository.dar
     as _i291;
 import '../features/subscription/presentation/bloc/subscription_bloc.dart'
     as _i1066;
+import '../features/upgrades/data/datasources/upgrades_local_datasource.dart'
+    as _i1041;
 
 extension GetItInjectableX on _i174.GetIt {
   // initializes the registration of main-scope dependencies inside of GetIt
@@ -133,8 +137,14 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i869.AuthRepository>(
       () => _i570.AuthRepositoryImpl(gh<_i60.UsernameLocalDataSource>()),
     );
+    gh.lazySingleton<_i729.DailyQuestsLocalDataSource>(
+      () => _i729.DailyQuestsLocalDataSource(gh<_i412.CoinsLocalDataSource>()),
+    );
     gh.lazySingleton<_i945.SkinsLocalDataSource>(
       () => _i945.SkinsLocalDataSource(gh<_i412.CoinsLocalDataSource>()),
+    );
+    gh.lazySingleton<_i1041.UpgradesLocalDataSource>(
+      () => _i1041.UpgradesLocalDataSource(gh<_i412.CoinsLocalDataSource>()),
     );
     gh.factory<_i506.AchievementsBloc>(
       () => _i506.AchievementsBloc(gh<_i638.AchievementsRepository>()),
@@ -157,6 +167,8 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i589.LeaderboardRepository>(),
         gh<_i869.AuthRepository>(),
         gh<_i412.CoinsLocalDataSource>(),
+        gh<_i1041.UpgradesLocalDataSource>(),
+        gh<_i729.DailyQuestsLocalDataSource>(),
         gh<_i770.AdService>(),
         gh<_i267.AnalyticsService>(),
         gh<_i570.NotificationService>(),

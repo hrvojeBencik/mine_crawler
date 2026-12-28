@@ -26,6 +26,7 @@ import '../../../subscription/presentation/bloc/subscription_bloc.dart';
 import '../../../subscription/presentation/bloc/subscription_state.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/friend_challenge.dart';
 import '../../domain/entities/run_summary.dart';
 import 'share_card.dart';
 
@@ -801,6 +802,61 @@ class _RunOverSheetState extends State<RunOverSheet>
                                   ),
                                 ),
                               ),
+                              // Wordle-style Challenge a Friend (same seed)
+                              if (!_isClassicFinite &&
+                                  !_summary.isDailyChallenge &&
+                                  !_summary.isWeeklyChallenge &&
+                                  _summary.seed > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: AnimatedOpacity(
+                                    opacity: _otherButtonsEnabled ? 1.0 : 0.35,
+                                    duration: const Duration(milliseconds: 400),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton.icon(
+                                        onPressed: _otherButtonsEnabled
+                                            ? () {
+                                                Share.share(
+                                                  FriendChallenge.buildChallengeText(
+                                                    _summary,
+                                                  ),
+                                                  subject:
+                                                      'Mine Crawler Challenge',
+                                                );
+                                                getIt<AnalyticsService>()
+                                                    .logRunShared(
+                                                  shareType: 'friend_seed',
+                                                  shareFormat: 'emoji_text',
+                                                );
+                                              }
+                                            : null,
+                                        icon: const Icon(
+                                          Icons.sports_esports_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          'Challenge a Friend (Seed #${_summary.seed})',
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 12,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          side: BorderSide(
+                                            color: const Color(0xFFE040FB)
+                                                .withValues(alpha: 0.5),
+                                          ),
+                                          foregroundColor:
+                                              const Color(0xFFE040FB),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               // Retry
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),

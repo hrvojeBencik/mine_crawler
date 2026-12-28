@@ -27,6 +27,13 @@ class GameEngine {
   /// When set, replaces BiomeConfig.forZone(zone) in chunk generation.
   static BiomeConfig Function(int zone)? _biomeResolver;
 
+  /// Optional loot spawn rate multiplier from permanent Lucky Finder upgrade.
+  static double _lootChanceMultiplier = 1.0;
+
+  static void setLootChanceMultiplier(double multiplier) {
+    _lootChanceMultiplier = multiplier.clamp(1.0, 2.0);
+  }
+
   static void setRemovedMinePositions(List<String> positions) {
     _removedMines
       ..clear()
@@ -126,7 +133,7 @@ class GameEngine {
         LootType? loot;
         if (!mines[r][c]) {
           for (final entry in cellBiome.lootSpawnRates.entries) {
-            if (lootRng.nextDouble() < entry.value) {
+            if (lootRng.nextDouble() < entry.value * _lootChanceMultiplier) {
               loot = entry.key;
               break;
             }
@@ -916,15 +923,17 @@ class GameEngine {
     PlayerState player,
     int centerRow,
     int centerCol,
-    int seed,
-  ) {
+    int seed, {
+    int radius = 1,
+    int bonusScorePerCell = 0,
+  }) {
     List<Cell> affectedCells = [];
     List<LootType> foundLoot = [];
     Board updatedBoard = board;
     int minesFlagged = 0;
 
-    for (int dr = -1; dr <= 1; dr++) {
-      for (int dc = -1; dc <= 1; dc++) {
+    for (int dr = -radius; dr <= radius; dr++) {
+      for (int dc = -radius; dc <= radius; dc++) {
         final r = centerRow + dr;
         final c = centerCol + dc;
         if (!isInBounds(updatedBoard, r, c)) continue;
@@ -965,6 +974,7 @@ class GameEngine {
       updatedBoard,
       player.copyWith(
         powerUps: newPowerUps,
+        score: player.score + revealedCount * bonusScorePerCell,
         cellsRevealed: player.cellsRevealed + revealedCount,
         flagsPlaced: player.flagsPlaced + minesFlagged,
         correctFlags: player.correctFlags + minesFlagged,
@@ -1015,12 +1025,15 @@ class GameEngine {
     return player.copyWith(shieldActive: true, powerUps: newPowerUps);
   }
 
-  static PlayerState activateDoubleScore(PlayerState player) {
+  static PlayerState activateDoubleScore(
+    PlayerState player, {
+    int moves = 15,
+  }) {
     final newPowerUps = _removeUsedPowerUp(
       player.powerUps,
       PowerUpType.doubleScore,
     );
-    return player.copyWith(doubleScoreRemaining: 15, powerUps: newPowerUps);
+    return player.copyWith(doubleScoreRemaining: moves, powerUps: newPowerUps);
   }
 
   static List<PowerUp> _removeUsedPowerUp(

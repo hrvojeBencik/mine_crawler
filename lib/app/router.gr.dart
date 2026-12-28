@@ -9,9 +9,9 @@
 // coverage:ignore-file
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'package:auto_route/auto_route.dart' as _i14;
-import 'package:collection/collection.dart' as _i18;
-import 'package:flutter/foundation.dart' as _i15;
+import 'package:auto_route/auto_route.dart' as _i15;
+import 'package:collection/collection.dart' as _i19;
+import 'package:flutter/foundation.dart' as _i16;
 import 'package:mine_crawler/features/achievements/presentation/pages/achievements_page.dart'
     as _i1;
 import 'package:mine_crawler/features/daily_challenge/presentation/pages/daily_challenge_page.dart'
@@ -19,9 +19,9 @@ import 'package:mine_crawler/features/daily_challenge/presentation/pages/daily_c
 import 'package:mine_crawler/features/dashboard/presentation/pages/dashboard_page.dart'
     as _i3;
 import 'package:mine_crawler/features/game/domain/entities/classic_config.dart'
-    as _i16;
-import 'package:mine_crawler/features/game/domain/entities/run_boost.dart'
     as _i17;
+import 'package:mine_crawler/features/game/domain/entities/run_boost.dart'
+    as _i18;
 import 'package:mine_crawler/features/game/presentation/pages/game_page.dart'
     as _i5;
 import 'package:mine_crawler/features/home/presentation/pages/home_page.dart'
@@ -42,16 +42,18 @@ import 'package:mine_crawler/features/statistics/presentation/pages/statistics_p
     as _i13;
 import 'package:mine_crawler/features/subscription/presentation/pages/paywall_page.dart'
     as _i9;
+import 'package:mine_crawler/features/upgrades/presentation/pages/upgrades_page.dart'
+    as _i14;
 
 /// generated route for
 /// [_i1.AchievementsPage]
-class AchievementsRoute extends _i14.PageRouteInfo<void> {
-  const AchievementsRoute({List<_i14.PageRouteInfo>? children})
+class AchievementsRoute extends _i15.PageRouteInfo<void> {
+  const AchievementsRoute({List<_i15.PageRouteInfo>? children})
     : super(AchievementsRoute.name, initialChildren: children);
 
   static const String name = 'AchievementsRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i1.AchievementsPage();
@@ -61,13 +63,13 @@ class AchievementsRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i2.DailyChallengePage]
-class DailyChallengeRoute extends _i14.PageRouteInfo<void> {
-  const DailyChallengeRoute({List<_i14.PageRouteInfo>? children})
+class DailyChallengeRoute extends _i15.PageRouteInfo<void> {
+  const DailyChallengeRoute({List<_i15.PageRouteInfo>? children})
     : super(DailyChallengeRoute.name, initialChildren: children);
 
   static const String name = 'DailyChallengeRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i2.DailyChallengePage();
@@ -77,13 +79,13 @@ class DailyChallengeRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i3.DashboardPage]
-class DashboardRoute extends _i14.PageRouteInfo<void> {
-  const DashboardRoute({List<_i14.PageRouteInfo>? children})
+class DashboardRoute extends _i15.PageRouteInfo<void> {
+  const DashboardRoute({List<_i15.PageRouteInfo>? children})
     : super(DashboardRoute.name, initialChildren: children);
 
   static const String name = 'DashboardRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i3.DashboardPage();
@@ -93,13 +95,13 @@ class DashboardRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i4.DevOptionsPage]
-class DevOptionsRoute extends _i14.PageRouteInfo<void> {
-  const DevOptionsRoute({List<_i14.PageRouteInfo>? children})
+class DevOptionsRoute extends _i15.PageRouteInfo<void> {
+  const DevOptionsRoute({List<_i15.PageRouteInfo>? children})
     : super(DevOptionsRoute.name, initialChildren: children);
 
   static const String name = 'DevOptionsRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i4.DevOptionsPage();
@@ -109,20 +111,20 @@ class DevOptionsRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i5.GamePage]
-class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
+class GameRoute extends _i15.PageRouteInfo<GameRouteArgs> {
   GameRoute({
-    _i15.Key? key,
+    _i16.Key? key,
     int? seed,
     bool isDailyChallenge = false,
     bool isWeeklyChallenge = false,
     bool resumeSaved = false,
-    _i16.ClassicSize? classicSize,
+    _i17.ClassicSize? classicSize,
     DateTime? dailyChallengeDate,
     DateTime? weeklyChallengeDate,
     bool isHardcoreMode = false,
-    List<_i17.RunBoostType> boosts = const [],
+    List<_i18.RunBoostType> boosts = const [],
     bool hasCoinMultiplier = false,
-    List<_i14.PageRouteInfo>? children,
+    List<_i15.PageRouteInfo>? children,
   }) : super(
          GameRoute.name,
          args: GameRouteArgs(
@@ -143,7 +145,7 @@ class GameRoute extends _i14.PageRouteInfo<GameRouteArgs> {
 
   static const String name = 'GameRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<GameRouteArgs>(
@@ -181,7 +183,7 @@ class GameRouteArgs {
     this.hasCoinMultiplier = false,
   });
 
-  final _i15.Key? key;
+  final _i16.Key? key;
 
   final int? seed;
 
@@ -191,7 +193,7 @@ class GameRouteArgs {
 
   final bool resumeSaved;
 
-  final _i16.ClassicSize? classicSize;
+  final _i17.ClassicSize? classicSize;
 
   final DateTime? dailyChallengeDate;
 
@@ -199,7 +201,7 @@ class GameRouteArgs {
 
   final bool isHardcoreMode;
 
-  final List<_i17.RunBoostType> boosts;
+  final List<_i18.RunBoostType> boosts;
 
   final bool hasCoinMultiplier;
 
@@ -221,7 +223,7 @@ class GameRouteArgs {
         dailyChallengeDate == other.dailyChallengeDate &&
         weeklyChallengeDate == other.weeklyChallengeDate &&
         isHardcoreMode == other.isHardcoreMode &&
-        const _i18.ListEquality<_i17.RunBoostType>().equals(
+        const _i19.ListEquality<_i18.RunBoostType>().equals(
           boosts,
           other.boosts,
         ) &&
@@ -239,19 +241,19 @@ class GameRouteArgs {
       dailyChallengeDate.hashCode ^
       weeklyChallengeDate.hashCode ^
       isHardcoreMode.hashCode ^
-      const _i18.ListEquality<_i17.RunBoostType>().hash(boosts) ^
+      const _i19.ListEquality<_i18.RunBoostType>().hash(boosts) ^
       hasCoinMultiplier.hashCode;
 }
 
 /// generated route for
 /// [_i6.HomePage]
-class HomeRoute extends _i14.PageRouteInfo<void> {
-  const HomeRoute({List<_i14.PageRouteInfo>? children})
+class HomeRoute extends _i15.PageRouteInfo<void> {
+  const HomeRoute({List<_i15.PageRouteInfo>? children})
     : super(HomeRoute.name, initialChildren: children);
 
   static const String name = 'HomeRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i6.HomePage();
@@ -261,13 +263,13 @@ class HomeRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i7.LeaderboardPage]
-class LeaderboardRoute extends _i14.PageRouteInfo<void> {
-  const LeaderboardRoute({List<_i14.PageRouteInfo>? children})
+class LeaderboardRoute extends _i15.PageRouteInfo<void> {
+  const LeaderboardRoute({List<_i15.PageRouteInfo>? children})
     : super(LeaderboardRoute.name, initialChildren: children);
 
   static const String name = 'LeaderboardRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i7.LeaderboardPage();
@@ -277,13 +279,13 @@ class LeaderboardRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i8.OnboardingPage]
-class OnboardingRoute extends _i14.PageRouteInfo<void> {
-  const OnboardingRoute({List<_i14.PageRouteInfo>? children})
+class OnboardingRoute extends _i15.PageRouteInfo<void> {
+  const OnboardingRoute({List<_i15.PageRouteInfo>? children})
     : super(OnboardingRoute.name, initialChildren: children);
 
   static const String name = 'OnboardingRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i8.OnboardingPage();
@@ -293,13 +295,13 @@ class OnboardingRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i9.PaywallPage]
-class PaywallRoute extends _i14.PageRouteInfo<void> {
-  const PaywallRoute({List<_i14.PageRouteInfo>? children})
+class PaywallRoute extends _i15.PageRouteInfo<void> {
+  const PaywallRoute({List<_i15.PageRouteInfo>? children})
     : super(PaywallRoute.name, initialChildren: children);
 
   static const String name = 'PaywallRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i9.PaywallPage();
@@ -309,13 +311,13 @@ class PaywallRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i10.SettingsPage]
-class SettingsRoute extends _i14.PageRouteInfo<void> {
-  const SettingsRoute({List<_i14.PageRouteInfo>? children})
+class SettingsRoute extends _i15.PageRouteInfo<void> {
+  const SettingsRoute({List<_i15.PageRouteInfo>? children})
     : super(SettingsRoute.name, initialChildren: children);
 
   static const String name = 'SettingsRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i10.SettingsPage();
@@ -325,13 +327,13 @@ class SettingsRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i11.SkinsPage]
-class SkinsRoute extends _i14.PageRouteInfo<void> {
-  const SkinsRoute({List<_i14.PageRouteInfo>? children})
+class SkinsRoute extends _i15.PageRouteInfo<void> {
+  const SkinsRoute({List<_i15.PageRouteInfo>? children})
     : super(SkinsRoute.name, initialChildren: children);
 
   static const String name = 'SkinsRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i11.SkinsPage();
@@ -341,13 +343,13 @@ class SkinsRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i12.SplashPage]
-class SplashRoute extends _i14.PageRouteInfo<void> {
-  const SplashRoute({List<_i14.PageRouteInfo>? children})
+class SplashRoute extends _i15.PageRouteInfo<void> {
+  const SplashRoute({List<_i15.PageRouteInfo>? children})
     : super(SplashRoute.name, initialChildren: children);
 
   static const String name = 'SplashRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i12.SplashPage();
@@ -357,16 +359,32 @@ class SplashRoute extends _i14.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i13.StatisticsPage]
-class StatisticsRoute extends _i14.PageRouteInfo<void> {
-  const StatisticsRoute({List<_i14.PageRouteInfo>? children})
+class StatisticsRoute extends _i15.PageRouteInfo<void> {
+  const StatisticsRoute({List<_i15.PageRouteInfo>? children})
     : super(StatisticsRoute.name, initialChildren: children);
 
   static const String name = 'StatisticsRoute';
 
-  static _i14.PageInfo page = _i14.PageInfo(
+  static _i15.PageInfo page = _i15.PageInfo(
     name,
     builder: (data) {
       return const _i13.StatisticsPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i14.UpgradesPage]
+class UpgradesRoute extends _i15.PageRouteInfo<void> {
+  const UpgradesRoute({List<_i15.PageRouteInfo>? children})
+    : super(UpgradesRoute.name, initialChildren: children);
+
+  static const String name = 'UpgradesRoute';
+
+  static _i15.PageInfo page = _i15.PageInfo(
+    name,
+    builder: (data) {
+      return const _i14.UpgradesPage();
     },
   );
 }

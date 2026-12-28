@@ -17,6 +17,8 @@ import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasou
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../../coins/data/datasources/coins_local_datasource.dart';
+import '../../../quests/data/datasources/daily_quests_local_datasource.dart';
+import '../../../upgrades/data/datasources/upgrades_local_datasource.dart';
 import '../../../leaderboard/domain/entities/leaderboard_entry.dart'
     as lb;
 import '../../../leaderboard/domain/repositories/leaderboard_repository.dart';
@@ -49,6 +51,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   final LeaderboardRepository _leaderboardRepository;
   final AuthRepository _authRepository;
   final CoinsLocalDataSource _coinsSource;
+  final UpgradesLocalDataSource _upgradesSource;
+  final DailyQuestsLocalDataSource _dailyQuestsSource;
   final AdService _adService;
   final AnalyticsService _analyticsService;
   final NotificationService _notificationService;
@@ -68,6 +72,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     this._leaderboardRepository,
     this._authRepository,
     this._coinsSource,
+    this._upgradesSource,
+    this._dailyQuestsSource,
     this._adService,
     this._analyticsService,
     this._notificationService,
@@ -172,7 +178,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     PlayerState player;
 
     if (classicSize != null && classicSize != ClassicSize.unlimited) {
-      // Finite classic board
+      // Finite classic board — pure minesweeper, no upgrades
+      GameEngine.setLootChanceMultiplier(1.0);
       final config = ClassicConfig.fromSize(classicSize);
       board = GameEngine.createClassicBoard(
         seed,
@@ -181,10 +188,16 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         config.mineCount,
       );
       player = PlayerState(hp: config.lives, maxHp: config.lives);
-    } else {
-      // Normal adventure or unlimited classic — clear any previous biome resolver
+    } else if (classicSize == ClassicSize.unlimited) {
+      GameEngine.setLootChanceMultiplier(1.0);
       board = GameEngine.createBoard(seed);
       player = const PlayerState();
+    } else {
+      // Endless adventure mode — apply permanent upgrades
+      GameEngine.setLootChanceMultiplier(_upgradesSource.lootChanceMultiplier);
+      board = GameEngine.createBoard(seed);
+      final startHp = 3 + _upgradesSource.bonusStartingHp;
+      player = PlayerState(hp: startHp, maxHp: startHp);
     }
 
     // Apply pre-run boosts
@@ -218,6 +231,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   void _onStartHardcoreRun(StartHardcoreRun event, Emitter<GameState> emit) {
     _hasRecordedRunEnd = false;
     _hasDoubledRunCoins = false;
+    GameEngine.setLootChanceMultiplier(1.0);
     final seed = event.seed ?? Random().nextInt(999999999);
     final board = GameEngine.createBoard(
       seed,
@@ -274,6 +288,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     _hasRecordedRunEnd = false;
     _hasDoubledRunCoins = false;
+    GameEngine.setLootChanceMultiplier(1.0);
     final date = event.date;
     final seed = GameEngine.dailySeed(date);
     final board = GameEngine.createBoard(seed);
@@ -313,6 +328,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
     _hasRecordedRunEnd = false;
     _hasDoubledRunCoins = false;
+    GameEngine.setLootChanceMultiplier(1.0);
     final date = event.date;
     final seed = weeklySeed(date);
     final board = GameEngine.createBoard(seed);
@@ -925,6 +941,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       type: powerUp.type.name,
       zone: state.player.deepestZone,
     );
+    _dailyQuestsSource.recordPowerUpUsed();
+
+    final isEndless = !state.isVanillaMode &&
+        !state.isDailyChallenge &&
+        !state.isWeeklyChallenge;
 
     switch (powerUp.type) {
       case PowerUpType.medkit:
@@ -947,7 +968,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       case PowerUpType.doubleScore:
         _soundService.play(GameSound.powerUpActivate);
         emit(state.copyWith(
-          player: GameEngine.activateDoubleScore(state.player),
+          player: GameEngine.activateDoubleScore(
+            state.player,
+            moves: isEndless ? _upgradesSource.doubleScoreMoves : 15,
+          ),
           targetingPowerUp: null,
           targetingSlotIndex: -1,
         ));
@@ -979,6 +1003,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     switch (state.targetingPowerUp!) {
       case PowerUpType.scanner:
         _soundService.play(GameSound.scannerSweep);
+        final isEndless = !state.isVanillaMode &&
+            !state.isDailyChallenge &&
+            !state.isWeeklyChallenge;
         final (newBoard, scannedPlayer, _, foundLoot) =
             GameEngine.applyScannerPowerUp(
           state.board!,
@@ -986,6 +1013,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           event.row,
           event.col,
           state.seed,
+          radius: isEndless ? _upgradesSource.scannerRadius : 1,
+          bonusScorePerCell:
+              isEndless ? _upgradesSource.scannerBonusScorePerCell : 0,
         );
         var updatedPlayer = scannedPlayer;
         if (!state.isVanillaMode && foundLoot.isNotEmpty) {
@@ -1388,6 +1418,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     totalCoins += player.score ~/ 20;
     // Apply coin multiplier from pre-run boost
     totalCoins = totalCoins * player.coinMultiplier;
+    // Apply permanent Gold Rush upgrade bonus in Endless mode
+    if (!state.isVanillaMode &&
+        !state.isDailyChallenge &&
+        !state.isWeeklyChallenge) {
+      totalCoins = (totalCoins * _upgradesSource.coinBonusMultiplier).round();
+    }
     // Daily/weekly challenge completion bonus
     if (isCompleted && (state.isDailyChallenge || state.isWeeklyChallenge)) {
       totalCoins += 100;
@@ -1496,6 +1532,16 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (summary.coinsEarned > 0) {
       await _coinsSource.addCoins(summary.coinsEarned);
     }
+
+    // Update Daily Quests progress
+    await _dailyQuestsSource.recordRunStats(
+      cellsRevealed: summary.cellsRevealed,
+      correctFlags: summary.correctFlags,
+      deepestZone: summary.deepestZone,
+      longestStreak: summary.longestStreak,
+      lootCollected: summary.lootCollected,
+      finalScore: summary.finalScore,
+    );
 
     if (summary.isDailyChallenge) {
       await _dailyChallengeSource.recordAttempt(

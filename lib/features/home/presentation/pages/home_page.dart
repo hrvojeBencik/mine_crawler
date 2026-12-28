@@ -18,8 +18,10 @@ import '../../../daily_challenge/domain/daily_challenge_pool.dart';
 import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../../game/data/datasources/game_save_datasource.dart';
 import '../../../game/domain/entities/classic_config.dart';
+import '../../../game/domain/entities/friend_challenge.dart';
 import '../../../game/domain/entities/run_boost.dart';
 import '../../../game/presentation/widgets/pre_run_boost_sheet.dart';
+import '../../../quests/presentation/widgets/daily_quests_card.dart';
 import '../../../statistics/data/datasources/statistics_local_datasource.dart';
 import '../../../statistics/domain/entities/game_stats.dart';
 import '../../../subscription/presentation/bloc/subscription_bloc.dart';
@@ -212,7 +214,11 @@ class _HomePageState extends State<HomePage>
               const SizedBox(height: 28),
               _buildStreakWarningBanner(),
               _buildDailyChallengeCard(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
+              DailyQuestsCard(onCoinsChanged: _loadData),
+              const SizedBox(height: 14),
+              _buildUpgradesAndSeedRow(),
+              const SizedBox(height: 14),
               _buildLeaderboardButton(),
               const SizedBox(height: 12),
               _buildStatCards(),
@@ -630,6 +636,108 @@ class _HomePageState extends State<HomePage>
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUpgradesAndSeedRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: _QuickActionTile(
+            icon: Icons.upgrade_rounded,
+            label: 'Upgrades',
+            accentColor: const Color(0xFF00E5FF),
+            onTap: () async {
+              await context.router.push(const UpgradesRoute());
+              if (mounted) _loadData();
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _QuickActionTile(
+            icon: Icons.tag_rounded,
+            label: 'Play Seed',
+            accentColor: const Color(0xFFE040FB),
+            onTap: _showPlaySeedDialog,
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showPlaySeedDialog() {
+    final controller = TextEditingController();
+    String? errorText;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: AppColors.primary.withAlpha(70)),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.tag_rounded, color: Color(0xFFE040FB), size: 22),
+              SizedBox(width: 8),
+              Text('Friend Challenge Seed'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter a seed number or paste a friend\'s challenge message to play the exact same minefield.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: 'e.g. 482910 or paste message',
+                  errorText: errorText,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final seed = FriendChallenge.parseSeed(controller.text);
+                if (seed == null || seed <= 0) {
+                  setDialogState(
+                    () => errorText = 'Enter a valid numeric seed',
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop();
+                if (_hasSavedGame) {
+                  try {
+                    await getIt<GameSaveDataSource>().deleteSave();
+                  } catch (_) {}
+                }
+                if (mounted) {
+                  await context.router.push(GameRoute(seed: seed));
+                  _loadData();
+                }
+              },
+              child: const Text('Play Seed'),
+            ),
+          ],
         ),
       ),
     );
@@ -1241,6 +1349,50 @@ class _ClassicSizeTile extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: accentColor.withAlpha(20),
+          border: Border.all(color: accentColor.withAlpha(65)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: accentColor, size: 20),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: accentColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -31,6 +31,7 @@ class AppRouter extends RootStackRouter {
     AutoRoute(page: OnboardingRoute.page),
     AutoRoute(page: DailyChallengeRoute.page),
     AutoRoute(page: SkinsRoute.page),
+    AutoRoute(page: UpgradesRoute.page),
     AutoRoute(page: DevOptionsRoute.page),
     AutoRoute(page: LeaderboardRoute.page),
   ];
