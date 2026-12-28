@@ -545,6 +545,18 @@ class AnalyticsService {
     });
   }
 
+  Future<void> logAppShared() async {
+    await _log(AnalyticsEvents.appShared);
+  }
+
+  Future<void> logRateOpened() async {
+    await _log(AnalyticsEvents.rateOpened);
+  }
+
+  Future<void> logPromoTapped({required String gameId}) async {
+    await _log(AnalyticsEvents.promoTapped, {'game_id': gameId});
+  }
+
   Future<void> logLeaderboardViewed({required String mode}) async {
     await _log(AnalyticsEvents.leaderboardViewed, {
       AnalyticsParams.leaderboardMode: mode,

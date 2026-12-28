@@ -46,3 +46,6 @@ app.*.map.json
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Store tooling
+__pycache__/

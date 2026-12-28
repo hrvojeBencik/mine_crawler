@@ -3,12 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
+import '../../../../core/constants/store_links.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/more_games_service.dart';
 import '../../../../core/services/notification_service.dart';
+import '../../../../core/services/rate_app_service.dart';
 import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -135,6 +139,61 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: const Text('Customize your board appearance'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => context.router.push(const SkinsRoute()),
+          ),
+
+          const Divider(height: 32),
+
+          // SUPPORT THE GAME
+          _buildSectionHeader('SUPPORT THE GAME'),
+          ListTile(
+            leading: const Icon(Icons.star_rate_rounded),
+            title: const Text('Rate Mine Crawler'),
+            subtitle: const Text('A rating helps other players find the game'),
+            trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+            onTap: () {
+              _analytics.logRateOpened();
+              RateAppService.instance.openStoreListing();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.ios_share_rounded),
+            title: const Text('Share with a friend'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              _analytics.logAppShared();
+              Share.share(
+                StoreLinks.withLink(StoreLinks.appShareText),
+                subject: 'Mine Crawler',
+              );
+            },
+          ),
+
+          // MORE GAMES (hidden until the website lists another game)
+          ListenableBuilder(
+            listenable: MoreGamesService.instance,
+            builder: (context, _) {
+              final games = MoreGamesService.instance.games;
+              if (games.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(height: 32),
+                  _buildSectionHeader('MORE GAMES'),
+                  for (final game in games)
+                    ListTile(
+                      leading: _PromoIcon(url: game.icon),
+                      title: Text(game.name),
+                      subtitle:
+                          game.tagline.isEmpty ? null : Text(game.tagline),
+                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                      onTap: () {
+                        _analytics.logPromoTapped(gameId: game.id);
+                        _openUrl(game.url);
+                      },
+                    ),
+                ],
+              );
+            },
           ),
 
           const Divider(height: 32),
@@ -314,6 +373,31 @@ class _SettingsPageState extends State<SettingsPage> {
             child: const Text('Save'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A promoted game's icon, with a plain fallback while it loads or fails.
+class _PromoIcon extends StatelessWidget {
+  const _PromoIcon({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    const fallback = Icon(Icons.videogame_asset_rounded);
+    if (url.isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.network(
+        url,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+        loadingBuilder: (_, child, progress) =>
+            progress == null ? child : fallback,
       ),
     );
   }
