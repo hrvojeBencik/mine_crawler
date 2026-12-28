@@ -18,6 +18,7 @@ import '../../../../core/services/rate_app_service.dart';
 import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/services/sound_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/whats_new_sheet.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
@@ -263,6 +264,16 @@ class _SettingsPageState extends State<SettingsPage> {
 
           // ABOUT
           _buildSectionHeader('ABOUT'),
+          ListTile(
+            leading: const Icon(
+              Icons.new_releases_rounded,
+              color: AppColors.primary,
+            ),
+            title: const Text("What's New"),
+            subtitle: const Text('See the latest features and improvements'),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+            onTap: () => WhatsNewSheet.show(context),
+          ),
           FutureBuilder<PackageInfo>(
             future: PackageInfo.fromPlatform(),
             builder: (context, snapshot) {

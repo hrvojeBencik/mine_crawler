@@ -12,6 +12,7 @@ import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../../core/widgets/whats_new_sheet.dart';
 import '../../../coins/data/datasources/coins_local_datasource.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
 import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasource.dart';
@@ -61,7 +62,15 @@ class _HomePageState extends State<HomePage>
     );
     _loadData();
     _loadNativeAd();
-    _maybeShowNotificationPrompt();
+    _maybeShowWhatsNewAndNotifications();
+  }
+
+  Future<void> _maybeShowWhatsNewAndNotifications() async {
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted) return;
+    await WhatsNewSheet.maybeShow(context);
+    if (!mounted) return;
+    await _maybeShowNotificationPrompt();
   }
 
   @override
