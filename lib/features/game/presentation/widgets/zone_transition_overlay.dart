@@ -139,7 +139,7 @@ class _ZoneTransitionOverlayState extends State<ZoneTransitionOverlay>
     final biome = widget.isHardcoreMode
         ? HardcoreBiome.forZone(widget.zone)
         : BiomeConfig.forZone(widget.zone);
-    final screenSize = MediaQuery.of(context).size;
+    final screenSize = MediaQuery.sizeOf(context);
 
     return AnimatedBuilder(
       animation: Listenable.merge([_mainController, _particleController]),

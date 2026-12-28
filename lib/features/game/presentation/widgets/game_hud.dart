@@ -27,7 +27,10 @@ class GameHud extends StatelessWidget {
           prev.board?.boardRows != curr.board?.boardRows ||
           prev.board?.minesRemoved != curr.board?.minesRemoved ||
           prev.board?.spawnRow != curr.board?.spawnRow ||
-          prev.board?.spawnCol != curr.board?.spawnCol,
+          prev.board?.spawnCol != curr.board?.spawnCol ||
+          prev.board?.viewportX != curr.board?.viewportX ||
+          prev.board?.viewportY != curr.board?.viewportY ||
+          prev.board?.zoomLevel != curr.board?.zoomLevel,
       builder: (context, state) {
         final player = state.player;
         final zone = state.board != null

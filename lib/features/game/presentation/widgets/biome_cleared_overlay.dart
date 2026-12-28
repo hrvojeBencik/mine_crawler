@@ -106,7 +106,7 @@ class _BiomeClearedOverlayState extends State<BiomeClearedOverlay>
   @override
   Widget build(BuildContext context) {
     final biome = BiomeConfig.forZone(widget.zone);
-    final screenSize = MediaQuery.of(context).size;
+    final screenSize = MediaQuery.sizeOf(context);
 
     return AnimatedBuilder(
       animation: Listenable.merge([_mainController, _particleController]),

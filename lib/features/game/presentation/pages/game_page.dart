@@ -250,7 +250,7 @@ class _GamePageBodyState extends State<_GamePageBody>
               // Dev tools button (debug builds only)
               if (kDebugMode)
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 50,
+                  top: MediaQuery.paddingOf(context).top + 50,
                   right: 8,
                   child: _DevToolsButton(),
                 ),
@@ -343,6 +343,9 @@ class _GamePageBodyState extends State<_GamePageBody>
                               canContinue: state.canContinue,
                               onContinue: () => context.read<GameBloc>().add(
                                 const ContinuePlaying(),
+                              ),
+                              onDoubleCoins: () => context.read<GameBloc>().add(
+                                const DoubleRunCoins(),
                               ),
                               onRetry: () => context.read<GameBloc>().add(
                                 const RetryRun(),

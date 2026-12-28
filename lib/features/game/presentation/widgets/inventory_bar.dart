@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../bloc/game_bloc.dart';
 import '../bloc/game_event.dart';
@@ -20,7 +22,13 @@ class InventoryBar extends StatelessWidget {
           prev.targetingPowerUp != curr.targetingPowerUp,
       builder: (context, state) {
         final slots = state.player.powerUps;
-        const maxSlots = 3;
+        final isPremium = context.select<SubscriptionBloc, bool>(
+          (bloc) => bloc.state.maybeWhen(
+            loaded: (status, _) => status.isPremium,
+            orElse: () => false,
+          ),
+        );
+        final maxSlots = isPremium ? 4 : 3;
 
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 20),

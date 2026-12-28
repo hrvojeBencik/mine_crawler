@@ -1,15 +1,20 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../../../../app/di.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../app/router.gr.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/share_image_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
+import '../../../../core/widgets/app_toast.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
 import '../../../game/domain/entities/run_summary.dart';
 import '../../../game/presentation/widgets/share_card.dart';
 import '../../../game/domain/engine/game_engine.dart';
@@ -38,6 +43,8 @@ class _DailyChallengePageState extends State<DailyChallengePage>
   late int _dailyBestScore;
   late int _dailyCurrentStreak;
   late int _dailyBestStreak;
+  late bool _canRepairStreak;
+  bool _isLoadingRepairAd = false;
   late List<LeaderboardEntry> _dailyLeaderboard;
 
   // Weekly
@@ -88,6 +95,7 @@ class _DailyChallengePageState extends State<DailyChallengePage>
     _dailyBestScore = _dailySource.getTodayBestScore();
     _dailyCurrentStreak = _dailySource.getCurrentStreak();
     _dailyBestStreak = _dailySource.getBestStreak();
+    _canRepairStreak = _dailySource.canRepairStreak();
     _dailyLeaderboard = _dailySource.getLeaderboard();
 
     // Weekly
@@ -208,10 +216,125 @@ class _DailyChallengePageState extends State<DailyChallengePage>
   //  DAILY TAB
   // ═══════════════════════════════════════════════════════════════
 
+  void _repairDailyStreak({required bool isPremium}) {
+    if (isPremium) {
+      _dailySource.repairStreak().then((_) {
+        if (mounted) {
+          setState(() => _loadData());
+          AppToast.success(context, 'Streak repaired! Complete today to keep it alive.');
+        }
+      });
+      return;
+    }
+    if (_isLoadingRepairAd) return;
+    setState(() => _isLoadingRepairAd = true);
+    getIt<AdService>().loadRewardedAd(
+      onRewarded: () async {
+        await _dailySource.repairStreak();
+        getIt<AnalyticsService>().logRewardedAdCompleted(reward: 'streak_repair');
+        if (mounted) {
+          setState(() {
+            _isLoadingRepairAd = false;
+            _loadData();
+          });
+          AppToast.success(context, 'Streak repaired! Complete today to keep it alive.');
+        }
+      },
+      onFailed: () {
+        getIt<AnalyticsService>().logRewardedAdFailed(placement: 'daily_streak_repair');
+        if (mounted) {
+          setState(() => _isLoadingRepairAd = false);
+          AppToast.info(
+            context,
+            'Ad not available right now. Try again.',
+            icon: Icons.videocam_off_rounded,
+          );
+        }
+      },
+    );
+  }
+
   Widget _buildDailyTab() {
+    final isPremium = context.select<SubscriptionBloc, bool>(
+      (bloc) => bloc.state.maybeWhen(
+        loaded: (status, _) => status.isPremium,
+        orElse: () => false,
+      ),
+    );
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_canRepairStreak)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: GestureDetector(
+              onTap: _isLoadingRepairAd
+                  ? null
+                  : () => _repairDailyStreak(isPremium: isPremium),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF8F00).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFFF8F00).withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    if (_isLoadingRepairAd)
+                      const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFFFFB74D),
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        color: Color(0xFFFF8F00),
+                        size: 24,
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Repair Your $_dailyCurrentStreak-Day Streak',
+                            style: const TextStyle(
+                              color: Color(0xFFFFB74D),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isPremium
+                                ? 'Missed yesterday? Tap to restore for free (Pro)'
+                                : 'Missed yesterday? Watch a short ad to save it',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      isPremium
+                          ? Icons.favorite_rounded
+                          : Icons.play_circle_filled_rounded,
+                      color: const Color(0xFFFFB74D),
+                      size: 22,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         _buildChallengeCard(
           goal: _todayGoal,
           hasCompleted: _dailyHasCompleted,

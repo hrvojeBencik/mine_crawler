@@ -28,7 +28,7 @@ enum RunBoostType {
     cost: 500,
     icon: Icons.double_arrow_rounded,
     color: Color(0xFFFFD700),
-    description: '2x score for 60 seconds',
+    description: '2x score for 25 moves',
   );
 
   const RunBoostType({

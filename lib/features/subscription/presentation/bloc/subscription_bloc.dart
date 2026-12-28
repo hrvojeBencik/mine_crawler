@@ -7,7 +7,7 @@ import '../../domain/repositories/subscription_repository.dart';
 import 'subscription_event.dart';
 import 'subscription_state.dart';
 
-@injectable
+@lazySingleton
 class SubscriptionBloc extends Bloc<SubscriptionEvent, SubscriptionState> {
   final SubscriptionRepository _repository;
   final AnalyticsService _analyticsService;

@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../../../../app/di.dart';
@@ -21,6 +22,8 @@ import '../../../game/domain/entities/run_boost.dart';
 import '../../../game/presentation/widgets/pre_run_boost_sheet.dart';
 import '../../../statistics/data/datasources/statistics_local_datasource.dart';
 import '../../../statistics/domain/entities/game_stats.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
 
 @RoutePage()
 class HomePage extends StatefulWidget {
@@ -70,7 +73,19 @@ class _HomePageState extends State<HomePage>
     super.dispose();
   }
 
+  bool get _isPremium {
+    try {
+      return getIt<SubscriptionBloc>().state.maybeWhen(
+        loaded: (status, _) => status.isPremium,
+        orElse: () => false,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _loadNativeAd() {
+    if (_isPremium) return;
     _nativeAd = getIt<AdService>().createNativeAd(
       onAdLoaded: () {
         if (mounted) setState(() => _isNativeAdLoaded = true);
@@ -201,22 +216,39 @@ class _HomePageState extends State<HomePage>
               _buildLeaderboardButton(),
               const SizedBox(height: 12),
               _buildStatCards(),
-              if (_isNativeAdLoaded && _nativeAd != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 20),
-                  child: AnimatedOpacity(
-                    opacity: _isNativeAdLoaded ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 400),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 120,
-                        child: AdWidget(ad: _nativeAd!),
+              BlocBuilder<SubscriptionBloc, SubscriptionState>(
+                builder: (context, subState) {
+                  final isPremium = subState.maybeWhen(
+                    loaded: (status, _) => status.isPremium,
+                    orElse: () => false,
+                  );
+                  if (isPremium) return const SizedBox.shrink();
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: _buildGoProBanner(),
                       ),
-                    ),
-                  ),
-                ),
+                      if (_isNativeAdLoaded && _nativeAd != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: AnimatedOpacity(
+                            opacity: _isNativeAdLoaded ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 400),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: SizedBox(
+                                width: double.infinity,
+                                height: 120,
+                                child: AdWidget(ad: _nativeAd!),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
               const SizedBox(height: 24),
             ],
           ),
@@ -307,7 +339,10 @@ class _HomePageState extends State<HomePage>
     bool hasCoinMultiplier = false;
 
     if (classicSize == null) {
-      final result = await PreRunBoostSheet.show(context);
+      final result = await PreRunBoostSheet.show(
+        context,
+        isPremium: _isPremium,
+      );
       if (result == null) return;
       boosts = result.boosts;
       hasCoinMultiplier = result.hasCoinMultiplier;
@@ -600,6 +635,66 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  Widget _buildGoProBanner() {
+    return GestureDetector(
+      onTap: () => context.router.push(const PaywallRoute()),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            colors: [
+              const Color(0xFFFFD700).withAlpha(25),
+              const Color(0xFFFF8F00).withAlpha(15),
+            ],
+          ),
+          border: Border.all(
+            color: const Color(0xFFFFD700).withAlpha(70),
+          ),
+        ),
+        child: const Row(
+          children: [
+            Icon(
+              Icons.workspace_premium_rounded,
+              color: Color(0xFFFFD700),
+              size: 22,
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Go Pro — Remove Ads',
+                    style: TextStyle(
+                      color: Color(0xFFFFD700),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Ad-free · 4th inventory slot · 1 free continue',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: Color(0xFFFFD700),
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildHardcoreModeButton() {
     return SizedBox(
       width: double.infinity,
@@ -622,14 +717,13 @@ class _HomePageState extends State<HomePage>
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () async {
-              final result = await PreRunBoostSheet.show(context);
-              if (result == null) return;
+              if (_hasSavedGame) {
+                try {
+                  await getIt<GameSaveDataSource>().deleteSave();
+                } catch (_) {}
+              }
               if (mounted) {
-                await context.router.push(GameRoute(
-                  isHardcoreMode: true,
-                  boosts: result.boosts,
-                  hasCoinMultiplier: result.hasCoinMultiplier,
-                ));
+                await context.router.push(GameRoute(isHardcoreMode: true));
                 _loadData();
               }
             },

@@ -9,6 +9,7 @@ import '../../../../app/di.dart';
 import '../../../../app/router.gr.dart';
 import '../../../../core/constants/store_links.dart';
 import '../../../../core/extensions/context_extensions.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/more_games_service.dart';
 import '../../../../core/services/notification_service.dart';
@@ -20,6 +21,8 @@ import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../feedback/presentation/widgets/feedback_bottom_sheet.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
 
 @RoutePage()
 class SettingsPage extends StatefulWidget {
@@ -37,6 +40,20 @@ class _SettingsPageState extends State<SettingsPage> {
   late bool _soundEnabled = _soundService.isSoundEnabled;
   late bool _hapticEnabled = HapticService.instance.isEnabled;
   late bool _notificationsEnabled = _notificationService.isEnabled;
+  bool _showPrivacyOptions = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPrivacyOptions();
+  }
+
+  Future<void> _checkPrivacyOptions() async {
+    final required = await getIt<AdService>().isPrivacyOptionsRequired();
+    if (mounted && required) {
+      setState(() => _showPrivacyOptions = true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +162,44 @@ class _SettingsPageState extends State<SettingsPage> {
 
           // SUPPORT THE GAME
           _buildSectionHeader('SUPPORT THE GAME'),
+          BlocBuilder<SubscriptionBloc, SubscriptionState>(
+            builder: (context, subState) {
+              final isPremium = subState.maybeWhen(
+                loaded: (status, _) => status.isPremium,
+                orElse: () => false,
+              );
+              return ListTile(
+                leading: Icon(
+                  Icons.workspace_premium_rounded,
+                  color: isPremium ? AppColors.primary : const Color(0xFFFFD700),
+                ),
+                title: Text(isPremium ? 'Mine Crawler Pro' : 'Go Pro — Remove Ads'),
+                subtitle: Text(
+                  isPremium
+                      ? 'Active — Ad-free, 4th slot & free continue'
+                      : 'Ad-free, 4th inventory slot & 1 free continue per run',
+                ),
+                trailing: isPremium
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'PRO',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    : const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.router.push(const PaywallRoute()),
+              );
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.star_rate_rounded),
             title: const Text('Rate Mine Crawler'),
@@ -212,6 +267,14 @@ class _SettingsPageState extends State<SettingsPage> {
               );
             },
           ),
+          if (_showPrivacyOptions)
+            ListTile(
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('Privacy & Ad Settings'),
+              subtitle: const Text('Manage ad consent preferences'),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+              onTap: () => getIt<AdService>().showPrivacyOptionsForm(),
+            ),
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('Privacy Policy'),

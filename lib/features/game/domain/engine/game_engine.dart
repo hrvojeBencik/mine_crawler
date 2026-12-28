@@ -110,62 +110,18 @@ class GameEngine {
       rawZoneMap, chunkX, chunkY, seed, spawnRow, spawnCol,
     );
 
-    // Use a separate RNG for loot/hot placement to keep it deterministic
-    // (must match the original RNG sequence after mine+cluster placement)
+    // Place loot and hot cells using a separate deterministic RNG
     final chunkSeed = seed + chunkX * 73856093 + chunkY * 19349663;
-    final rng = Random(chunkSeed);
-
-    // Advance the RNG past the mine placement and cluster phases
-    // to keep loot/hot placement deterministic
-    for (int r = 0; r < chunkSize; r++) {
-      for (int c = 0; c < chunkSize; c++) {
-        rng.nextDouble(); // mine density check
-        final globalRow = chunkX * chunkSize + r;
-        final globalCol = chunkY * chunkSize + c;
-        if (_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) continue;
-        // If this cell got a mine in the original pass, shadow mine check happened
-        if (mines[r][c] && biome.shadowMineChance > 0) {
-          rng.nextDouble(); // shadow mine check
-        }
-      }
-    }
-    // Advance past cluster phase
-    if (biome.mineClusterChance > 0) {
-      // Re-run the cluster logic with the same RNG to advance it properly
-      final clusterRng = Random(chunkSeed);
-      // Skip mine placement phase
-      for (int r = 0; r < chunkSize; r++) {
-        for (int c = 0; c < chunkSize; c++) {
-          clusterRng.nextDouble();
-          final globalRow = chunkX * chunkSize + r;
-          final globalCol = chunkY * chunkSize + c;
-          if (!_isNearSpawn(globalRow, globalCol, spawnRow, spawnCol)) {
-            // check shadow mine if this was a mine
-            // We need to track which cells got mines in base pass
-          }
-        }
-      }
-      // The cluster phase advances RNG for each mine cell
-      for (int r = 0; r < chunkSize; r++) {
-        for (int c = 0; c < chunkSize; c++) {
-          if (mines[r][c]) {
-            rng.nextDouble(); // cluster chance check
-          }
-        }
-      }
-    }
-
-    // Place loot and hot cells, build final cell grid
-    // Use a separate deterministic RNG for loot to avoid RNG sequencing issues
     final lootRng = Random(chunkSeed ^ 0xDEADBEEF);
+    final resolve = _biomeResolver ?? BiomeConfig.forZone;
     List<List<Cell>> cells = List.generate(chunkSize, (r) {
       return List.generate(chunkSize, (c) {
         final globalRow = chunkX * chunkSize + r;
         final globalCol = chunkY * chunkSize + c;
 
-        // Use smoothed zone for per-cell biome (visual + loot rates)
+        // Use smoothed zone for per-cell biome (visual + loot/hot rates)
         final cellZone = smoothedZoneMap[r][c];
-        final cellBiome = BiomeConfig.forZone(cellZone);
+        final cellBiome = resolve(cellZone);
 
         LootType? loot;
         if (!mines[r][c]) {
@@ -708,7 +664,7 @@ class GameEngine {
       revealedCells.addAll(cascadeCells);
     }
 
-    // Calculate score using the viewport center zone as multiplier
+    // Calculate score using the revealed cell's own zone as multiplier
     final cellDistance = cellDistanceToSpawn(
       row,
       col,
@@ -716,13 +672,12 @@ class GameEngine {
       board.spawnCol,
     );
     final cellZone = getZoneForDistance(cellDistance);
-    final viewportZone = getViewportCenterZone(updatedBoard);
     final newStreak = player.streak + 1;
     final score = calculateRevealScore(
       cell,
       revealedCells.length - 1,
       newStreak,
-      viewportZone,
+      cellZone,
       player.doubleScoreRemaining > 0,
     );
 
@@ -893,6 +848,7 @@ class GameEngine {
     LootType? firstLoot;
 
     for (final (nr, nc) in unrevealedNeighbors) {
+      if (currentPlayer.hp <= 0) break;
       final (newBoard, newPlayer, revealed, loot) = revealCell(
         updatedBoard,
         currentPlayer,
@@ -904,6 +860,7 @@ class GameEngine {
       currentPlayer = newPlayer;
       allRevealed.addAll(revealed);
       firstLoot ??= loot;
+      if (currentPlayer.hp <= 0) break;
     }
 
     return (updatedBoard, currentPlayer, allRevealed, firstLoot);
@@ -954,7 +911,7 @@ class GameEngine {
 
   // === POWER-UPS ===
 
-  static (Board, PlayerState, List<Cell>) applyScannerPowerUp(
+  static (Board, PlayerState, List<Cell>, List<LootType>) applyScannerPowerUp(
     Board board,
     PlayerState player,
     int centerRow,
@@ -962,12 +919,15 @@ class GameEngine {
     int seed,
   ) {
     List<Cell> affectedCells = [];
+    List<LootType> foundLoot = [];
     Board updatedBoard = board;
+    int minesFlagged = 0;
 
     for (int dr = -1; dr <= 1; dr++) {
       for (int dc = -1; dc <= 1; dc++) {
         final r = centerRow + dr;
         final c = centerCol + dc;
+        if (!isInBounds(updatedBoard, r, c)) continue;
         var (newBoard, cell) = getCell(updatedBoard, r, c, seed);
         updatedBoard = newBoard;
 
@@ -977,6 +937,7 @@ class GameEngine {
           final flagged = cell.copyWith(state: CellState.flagged);
           updatedBoard = updateCell(updatedBoard, flagged);
           affectedCells.add(flagged);
+          minesFlagged++;
         } else {
           final revealed = cell.copyWith(
             state: CellState.revealed,
@@ -984,6 +945,9 @@ class GameEngine {
           );
           updatedBoard = updateCell(updatedBoard, revealed);
           affectedCells.add(revealed);
+          if (cell.loot != null) {
+            foundLoot.add(cell.loot!);
+          }
         }
       }
     }
@@ -994,15 +958,20 @@ class GameEngine {
       PowerUpType.scanner,
     );
 
+    final revealedCount =
+        affectedCells.where((c) => c.state == CellState.revealed).length;
+
     return (
       updatedBoard,
       player.copyWith(
         powerUps: newPowerUps,
-        cellsRevealed:
-            player.cellsRevealed +
-            affectedCells.where((c) => c.state == CellState.revealed).length,
+        cellsRevealed: player.cellsRevealed + revealedCount,
+        flagsPlaced: player.flagsPlaced + minesFlagged,
+        correctFlags: player.correctFlags + minesFlagged,
+        lootCollected: player.lootCollected + foundLoot.length,
       ),
       affectedCells,
+      foundLoot,
     );
   }
 

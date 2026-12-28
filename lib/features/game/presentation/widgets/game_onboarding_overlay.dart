@@ -171,7 +171,7 @@ class _GameOnboardingOverlayState extends State<GameOnboardingOverlay>
       );
     }
 
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final slides = _activeSlides;
     final slide = slides[_currentPage];
     final accent = slide.accentColor ?? AppColors.primary;

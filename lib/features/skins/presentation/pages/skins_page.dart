@@ -1,11 +1,16 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app/di.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../coins/data/datasources/coins_local_datasource.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
 import '../../data/datasources/skins_local_datasource.dart';
 import '../../domain/entities/cell_skin.dart';
 
@@ -23,6 +28,8 @@ class _SkinsPageState extends State<SkinsPage> {
   late CellSkinId _activeSkin;
   late Set<CellSkinId> _unlockedSkins;
   late int _coinBalance;
+  bool _isLoadingAd = false;
+  static const int _freeCoinsReward = 150;
 
   @override
   void initState() {
@@ -151,9 +158,44 @@ class _SkinsPageState extends State<SkinsPage> {
     );
   }
 
+  void _watchAdForCoins() {
+    if (_isLoadingAd) return;
+    setState(() => _isLoadingAd = true);
+    getIt<AdService>().loadRewardedAd(
+      onRewarded: () async {
+        await getIt<CoinsLocalDataSource>().addCoins(_freeCoinsReward);
+        _analytics.logRewardedAdCompleted(reward: 'skin_shop_coins');
+        if (mounted) {
+          setState(() {
+            _isLoadingAd = false;
+            _refresh();
+          });
+          AppToast.success(context, '+$_freeCoinsReward coins earned!');
+        }
+      },
+      onFailed: () {
+        _analytics.logRewardedAdFailed(placement: 'skin_shop_coins');
+        if (mounted) {
+          setState(() => _isLoadingAd = false);
+          AppToast.info(
+            context,
+            'Ad not available right now. Try again.',
+            icon: Icons.videocam_off_rounded,
+          );
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final skins = CellSkin.allWithContrast;
+    final isPremium = context.select<SubscriptionBloc, bool>(
+      (bloc) => bloc.state.maybeWhen(
+        loaded: (status, _) => status.isPremium,
+        orElse: () => false,
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -195,35 +237,99 @@ class _SkinsPageState extends State<SkinsPage> {
           ),
         ],
       ),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 0.55,
-        ),
-        itemCount: skins.length,
-        itemBuilder: (context, index) {
-          final skin = skins[index];
-          final isUnlocked = _unlockedSkins.contains(skin.id);
-          final isActive = _activeSkin == skin.id;
-          final canAfford = _coinBalance >= skin.price;
+      body: Column(
+        children: [
+          if (!isPremium)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: GestureDetector(
+                onTap: _isLoadingAd ? null : _watchAdForCoins,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFD700).withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: const Color(0xFFFFD700).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      if (_isLoadingAd)
+                        const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFFFFD700),
+                          ),
+                        )
+                      else
+                        const Icon(
+                          Icons.play_circle_filled_rounded,
+                          color: Color(0xFFFFD700),
+                          size: 24,
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _isLoadingAd
+                              ? 'Loading ad...'
+                              : 'Watch a short ad for +$_freeCoinsReward free coins',
+                          style: const TextStyle(
+                            color: Color(0xFFFFD700),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.monetization_on_rounded,
+                        color: Color(0xFFFFD700),
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.55,
+              ),
+              itemCount: skins.length,
+              itemBuilder: (context, index) {
+                final skin = skins[index];
+                final isUnlocked = _unlockedSkins.contains(skin.id);
+                final isActive = _activeSkin == skin.id;
+                final canAfford = _coinBalance >= skin.price;
 
-          return _SkinCard(
-            skin: skin,
-            isUnlocked: isUnlocked,
-            isActive: isActive,
-            canAfford: canAfford,
-            onTap: () {
-              if (isUnlocked) {
-                _equipSkin(skin.id);
-              } else {
-                _purchaseSkin(skin);
-              }
-            },
-          );
-        },
+                return _SkinCard(
+                  skin: skin,
+                  isUnlocked: isUnlocked,
+                  isActive: isActive,
+                  canAfford: canAfford,
+                  onTap: () {
+                    if (isUnlocked) {
+                      _equipSkin(skin.id);
+                    } else {
+                      _purchaseSkin(skin);
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

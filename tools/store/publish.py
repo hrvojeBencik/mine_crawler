@@ -33,6 +33,9 @@ def check():
             if not d.get(key) or len(d[key]) > limit:
                 bad += 1
                 print("BAD", code, key, len(d.get(key, "")), "limit", limit)
+        if d.get("play_description") and len(d["play_description"]) > LIMITS["description"]:
+            bad += 1
+            print("BAD", code, "play_description", len(d["play_description"]), "limit", LIMITS["description"])
     print("%d locales, %d problems" % (len(locales()), bad))
     return bad == 0
 
@@ -120,7 +123,7 @@ def play_listings(dry):
     edit = ok(play.call("POST", "/edits", {}), "edit")["id"]
     for d in locales().values():
         ok(play.call("PUT", "/edits/%s/listings/%s" % (edit, d["play"]), {"language": d["play"], "title": d["name"],
-            "shortDescription": d["short"], "fullDescription": d["description"]}), "listing " + d["play"])
+            "shortDescription": d["short"], "fullDescription": d.get("play_description") or d["description"]}), "listing " + d["play"])
         print("  listing", d["play"])
     if dry:
         print("dry run:", play.call("POST", "/edits/%s:validate" % edit))
@@ -137,7 +140,7 @@ def play_release(aab, version, dry):
     notes = []
     for d in locales().values():
         ok(play.call("PUT", "/edits/%s/listings/%s" % (edit, d["play"]), {"language": d["play"], "title": d["name"],
-            "shortDescription": d["short"], "fullDescription": d["description"]}), "listing " + d["play"])
+            "shortDescription": d["short"], "fullDescription": d.get("play_description") or d["description"]}), "listing " + d["play"])
         notes.append({"language": d["play"], "text": d["whats_new"]})
         print("  listing", d["play"])
     ok(play.call("PUT", "/edits/%s/tracks/production" % edit, {"track": "production", "releases": [{

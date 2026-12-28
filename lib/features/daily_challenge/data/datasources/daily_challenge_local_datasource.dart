@@ -67,6 +67,36 @@ class DailyChallengeLocalDataSource {
     return _box.get('daily_best_streak', defaultValue: 0) as int;
   }
 
+  /// True if the player had a streak of 2+ days, missed yesterday, and
+  /// hasn't completed today yet — eligible for a Streak Repair rewarded ad.
+  bool canRepairStreak() {
+    if (hasCompletedToday()) return false;
+    final streak = getCurrentStreak();
+    if (streak < 2) return false;
+    final now = DateTime.now().toUtc();
+    final yesterday = now.subtract(const Duration(days: 1));
+    final yesterdayKey =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+    final didYesterday =
+        _box.get('daily_completed_$yesterdayKey', defaultValue: false) as bool;
+    if (didYesterday) return false;
+
+    final twoDaysAgo = now.subtract(const Duration(days: 2));
+    final twoDaysAgoKey =
+        '${twoDaysAgo.year}-${twoDaysAgo.month.toString().padLeft(2, '0')}-${twoDaysAgo.day.toString().padLeft(2, '0')}';
+    return _box.get('daily_completed_$twoDaysAgoKey', defaultValue: false)
+        as bool;
+  }
+
+  /// Repairs a 1-day missed streak by marking yesterday as completed so
+  /// completing today's challenge continues the streak.
+  Future<void> repairStreak() async {
+    final yesterday = DateTime.now().toUtc().subtract(const Duration(days: 1));
+    final yesterdayKey =
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+    await _box.put('daily_completed_$yesterdayKey', true);
+  }
+
   Future<void> _updateStreak() async {
     // Streak is based on completing (not just attempting) challenges
     final yesterday = DateTime.now().toUtc().subtract(const Duration(days: 1));

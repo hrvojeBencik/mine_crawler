@@ -52,4 +52,6 @@ abstract class GameEvent with _$GameEvent {
       DevAddPowerUp;
   const factory GameEvent.devSetHp({required int hp}) = DevSetHp;
   const factory GameEvent.clearPendingToast() = ClearPendingToast;
+  const factory GameEvent.showToast({required String message}) = ShowToast;
+  const factory GameEvent.doubleRunCoins() = DoubleRunCoins;
 }

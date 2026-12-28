@@ -108,8 +108,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i291.SubscriptionRepository>(
       () => _i221.SubscriptionRepositoryImpl(),
+      dispose: (i) => i.dispose(),
     );
-    gh.factory<_i1066.SubscriptionBloc>(
+    gh.lazySingleton<_i1066.SubscriptionBloc>(
       () => _i1066.SubscriptionBloc(
         gh<_i291.SubscriptionRepository>(),
         gh<_i267.AnalyticsService>(),

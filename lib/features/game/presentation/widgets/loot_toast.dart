@@ -89,7 +89,7 @@ class _LootToastState extends State<LootToast>
       animation: _controller,
       builder: (context, _) {
         return Positioned(
-          bottom: MediaQuery.of(context).size.height * 0.15,
+          bottom: MediaQuery.sizeOf(context).height * 0.15,
           left: 0,
           right: 0,
           child: IgnorePointer(

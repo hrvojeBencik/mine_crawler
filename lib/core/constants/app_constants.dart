@@ -4,18 +4,15 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'MineCrawler';
-  static const String appVersion = '1.3.0';
+  static const String appVersion = '1.4.0';
 
   // Hive box names
   static const String hiveGameStateBox = 'game_state';
   static const String hiveSettingsBox = 'settings';
   static const String hiveUserBox = 'user';
 
-  // RevenueCat API keys
-  // TODO: Replace with your RevenueCat API keys
-  static const String revenueCatApiKeyIos = 'YOUR_REVENUECAT_IOS_KEY';
-  static const String revenueCatApiKeyAndroid = 'YOUR_REVENUECAT_ANDROID_KEY';
-  static const String revenueCatEntitlementId = 'Mine Crawler Pro';
+  // In-App Purchase product IDs (App Store Connect & Google Play Console)
+  static const String iapProProductId = 'mine_crawler_pro';
 
   // AdMob IDs — debug IDs used automatically in debug mode
   static const String adMobBannerIdAndroid = kDebugMode

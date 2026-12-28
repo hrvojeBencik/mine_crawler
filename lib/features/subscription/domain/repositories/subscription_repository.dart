@@ -21,4 +21,5 @@ abstract class SubscriptionRepository {
   Future<List<SubscriptionOffering>> getOfferings();
   Future<SubscriptionStatus> purchaseSubscription(String offeringId);
   Future<SubscriptionStatus> restorePurchases();
+  void dispose() {}
 }

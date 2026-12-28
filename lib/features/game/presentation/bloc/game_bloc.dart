@@ -55,6 +55,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   Timer? _mineHitTimer;
   Timer? _zoneTransitionTimer;
   Timer? _biomeClearedTimer;
+  bool _hasRecordedRunEnd = false;
+  bool _hasDoubledRunCoins = false;
 
   GameBloc(
     this._soundService,
@@ -99,6 +101,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     on<ClearPendingToast>(
       (event, emit) => emit(state.copyWith(pendingToast: null)),
     );
+    on<ShowToast>(
+      (event, emit) => emit(state.copyWith(pendingToast: event.message)),
+    );
+    on<DoubleRunCoins>(_onDoubleRunCoins);
   }
 
   @override
@@ -106,6 +112,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
     _biomeClearedTimer?.cancel();
+
+    // Finalize deferred run-end recording if user closed without retrying/quitting
+    if (state.status == GameStatus.runOver &&
+        !_hasRecordedRunEnd &&
+        state.lastRunSummary != null) {
+      await _recordRunEnd(state.lastRunSummary!, state.player, showAd: false);
+    }
 
     // Auto-save on bloc dispose if game is still in progress
     if ((state.status == GameStatus.playing ||
@@ -115,7 +128,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         await _gameSaveSource.saveGame(
           seed: state.seed,
           isDailyChallenge: state.isDailyChallenge,
+          isWeeklyChallenge: state.isWeeklyChallenge,
           isHardcoreMode: state.isHardcoreMode,
+          classicSize: state.classicSize,
           runStartTime: state.runStartTime ?? DateTime.now(),
           canContinue: state.canContinue,
           continueCount: state.continueCount,
@@ -127,7 +142,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           await _gameSaveSource.saveGame(
             seed: state.seed,
             isDailyChallenge: state.isDailyChallenge,
+            isWeeklyChallenge: state.isWeeklyChallenge,
             isHardcoreMode: state.isHardcoreMode,
+            classicSize: state.classicSize,
             runStartTime: state.runStartTime ?? DateTime.now(),
             canContinue: state.canContinue,
             continueCount: state.continueCount,
@@ -146,6 +163,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   // ─── START / RESUME ───────────────────────────────────────────
 
   void _onStartRun(StartRun event, Emitter<GameState> emit) {
+    _hasRecordedRunEnd = false;
+    _hasDoubledRunCoins = false;
     final seed = event.seed ?? Random().nextInt(999999999);
     final classicSize = event.classicSize;
 
@@ -197,15 +216,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   void _onStartHardcoreRun(StartHardcoreRun event, Emitter<GameState> emit) {
+    _hasRecordedRunEnd = false;
+    _hasDoubledRunCoins = false;
     final seed = event.seed ?? Random().nextInt(999999999);
     final board = GameEngine.createBoard(
       seed,
       overrideBiomeResolver: HardcoreBiome.forZone,
     );
-    var player = const PlayerState(hp: 1, maxHp: 1);
-
-    // Apply pre-run boosts
-    player = _applyBoosts(player, event.boosts, event.hasCoinMultiplier);
+    const player = PlayerState(hp: 1, maxHp: 1);
 
     _soundService.play(GameSound.buttonTap);
     _soundService.playBiomeAmbient(1);
@@ -221,7 +239,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         player: player,
         seed: seed,
         runStartTime: DateTime.now(),
-        canContinue: true,
+        canContinue: false,
         isHardcoreMode: true,
       ),
     );
@@ -238,7 +256,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         case RunBoostType.medkit:
           p = p.copyWith(powerUps: [...p.powerUps, const PowerUp(type: PowerUpType.medkit)]);
         case RunBoostType.doubleScore:
-          p = p.copyWith(doubleScoreRemaining: 999);
+          p = p.copyWith(doubleScoreRemaining: 25);
       }
     }
     if (hasCoinMultiplier) {
@@ -254,6 +272,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Block replay if today's challenge is already completed
     if (_dailyChallengeSource.hasCompletedToday()) return;
 
+    _hasRecordedRunEnd = false;
+    _hasDoubledRunCoins = false;
     final date = event.date;
     final seed = GameEngine.dailySeed(date);
     final board = GameEngine.createBoard(seed);
@@ -291,6 +311,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     // Block replay if this week's challenge is already completed
     if (_weeklyChallengeSource.hasCompletedThisWeek()) return;
 
+    _hasRecordedRunEnd = false;
+    _hasDoubledRunCoins = false;
     final date = event.date;
     final seed = weeklySeed(date);
     final board = GameEngine.createBoard(seed);
@@ -377,13 +399,19 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       return;
     }
 
+    _hasRecordedRunEnd = false;
+    _hasDoubledRunCoins = false;
     _soundService.playBiomeAmbient(save.player.deepestZone);
     _analyticsService.logRunResumed();
 
-    // For saved daily challenges, derive the date from the seed to stay consistent
+    // For saved daily/weekly challenges, derive the date to stay consistent
     final dailyDate = save.isDailyChallenge ? DateTime.now() : null;
     final goal = save.isDailyChallenge && dailyDate != null
         ? getTodayChallenge(dailyDate)
+        : null;
+    final weeklyDate = save.isWeeklyChallenge ? DateTime.now() : null;
+    final weeklyGoal = save.isWeeklyChallenge && weeklyDate != null
+        ? getThisWeekChallenge(weeklyDate)
         : null;
 
     emit(
@@ -393,10 +421,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         player: save.player,
         seed: save.seed,
         isDailyChallenge: save.isDailyChallenge,
+        isWeeklyChallenge: save.isWeeklyChallenge,
         isHardcoreMode: save.isHardcoreMode,
+        classicSize: save.classicSize,
         dailyChallengeGoal: goal,
         dailyChallengeDate: dailyDate,
         dailyCellsTarget: goal?.target ?? 0,
+        weeklyChallengeGoal: weeklyGoal,
+        weeklyChallengeDate: weeklyDate,
         runStartTime: save.runStartTime,
         canContinue: save.canContinue,
         continueCount: save.continueCount,
@@ -483,6 +515,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     );
 
     if (wasDetonation) {
+      if (state.player.streak >= 50) {
+        await _achievementsSource.updateProgress('secret_streak_break', 1);
+      }
       await _handleDetonation(newBoard, newPlayer, revealedCells, emit);
       return;
     }
@@ -668,7 +703,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     if (newPlayer.hp <= 0) {
       _soundService.play(GameSound.runOver);
       final summary = _createRunSummary(newPlayer);
-      await _recordRunEnd(summary, newPlayer);
+      // Defer recording when the player can still continue via ad or Pro perk,
+      // preventing double-counting coins/stats and avoiding an interstitial ad
+      // colliding with the Continue button.
+      if (!state.canContinue) {
+        await _recordRunEnd(summary, newPlayer);
+      }
       _gameSaveSource.deleteSave();
       emit(
         state.copyWith(
@@ -926,7 +966,10 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     }
   }
 
-  void _onUsePowerUpOnCell(UsePowerUpOnCell event, Emitter<GameState> emit) {
+  Future<void> _onUsePowerUpOnCell(
+    UsePowerUpOnCell event,
+    Emitter<GameState> emit,
+  ) async {
     if (state.board == null || state.targetingPowerUp == null) return;
     _analyticsService.logPowerUpUsedOnCell(
       type: state.targetingPowerUp!.name,
@@ -936,22 +979,47 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     switch (state.targetingPowerUp!) {
       case PowerUpType.scanner:
         _soundService.play(GameSound.scannerSweep);
-        final (newBoard, newPlayer, _) = GameEngine.applyScannerPowerUp(
+        final (newBoard, scannedPlayer, _, foundLoot) =
+            GameEngine.applyScannerPowerUp(
           state.board!,
           state.player,
           event.row,
           event.col,
           state.seed,
         );
-        emit(
-          state.copyWith(
-            board: newBoard,
-            player: newPlayer,
-            targetingPowerUp: null,
-            targetingSlotIndex: -1,
-            powerUpPhase: PowerUpPhase.idle,
-          ),
+        var updatedPlayer = scannedPlayer;
+        if (!state.isVanillaMode && foundLoot.isNotEmpty) {
+          final maxSlots = _isPremium() ? 4 : 3;
+          for (final loot in foundLoot) {
+            updatedPlayer = GameEngine.addLootToInventory(
+              updatedPlayer,
+              loot,
+              maxSlots: maxSlots,
+            );
+          }
+        }
+        final nextState = state.copyWith(
+          board: newBoard,
+          player: updatedPlayer,
+          targetingPowerUp: null,
+          targetingSlotIndex: -1,
+          powerUpPhase: PowerUpPhase.idle,
         );
+        if (_isDailyChallengeComplete(updatedPlayer) ||
+            _isWeeklyChallengeComplete(updatedPlayer) ||
+            _isClassicBoardCleared(updatedPlayer)) {
+          final summary = _createRunSummary(updatedPlayer, isCompleted: true);
+          await _recordRunEnd(summary, updatedPlayer);
+          _gameSaveSource.deleteSave();
+          emit(
+            nextState.copyWith(
+              status: GameStatus.runOver,
+              lastRunSummary: summary,
+            ),
+          );
+          return;
+        }
+        emit(nextState);
       case PowerUpType.magnet:
         _soundService.play(GameSound.magnetPulse);
         final (newBoard, newPlayer, _) = GameEngine.applyMagnetPowerUp(
@@ -994,6 +1062,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     final newPlayer = GameEngine.addLootToInventory(
       state.player,
       state.pendingLoot!,
+      maxSlots: _isPremium() ? 4 : 3,
     );
     emit(state.copyWith(player: newPlayer, pendingLoot: null));
   }
@@ -1002,7 +1071,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
 
   void _onContinuePlaying(ContinuePlaying event, Emitter<GameState> emit) {
     if (state.status != GameStatus.runOver) return;
-    _analyticsService.logRunContinued(method: 'rewarded_ad');
+    _analyticsService.logRunContinued(
+      method: _isPremium() ? 'pro_free' : 'rewarded_ad',
+    );
     emit(
       state.copyWith(
         status: GameStatus.playing,
@@ -1011,6 +1082,35 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         continueCount: state.continueCount + 1,
         lastRunSummary: null,
         showMineHitOverlay: false,
+      ),
+    );
+  }
+
+  Future<void> _onDoubleRunCoins(
+    DoubleRunCoins event,
+    Emitter<GameState> emit,
+  ) async {
+    if (state.status != GameStatus.runOver ||
+        state.lastRunSummary == null ||
+        _hasDoubledRunCoins) {
+      return;
+    }
+    _hasDoubledRunCoins = true;
+    final currentSummary = state.lastRunSummary!;
+    final bonusCoins = currentSummary.coinsEarned;
+    if (bonusCoins <= 0) return;
+
+    if (!_hasRecordedRunEnd) {
+      // Record the run first (without firing an interstitial over the sheet)
+      await _recordRunEnd(currentSummary, state.player, showAd: false);
+    }
+    await _coinsSource.addCoins(bonusCoins);
+    emit(
+      state.copyWith(
+        lastRunSummary: currentSummary.copyWith(
+          coinsEarned: currentSummary.coinsEarned + bonusCoins,
+        ),
+        pendingToast: '+$bonusCoins bonus coins!',
       ),
     );
   }
@@ -1029,9 +1129,14 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     emit(state.copyWith(status: GameStatus.playing));
   }
 
-  void _onRetry(RetryRun event, Emitter<GameState> emit) {
+  Future<void> _onRetry(RetryRun event, Emitter<GameState> emit) async {
     _mineHitTimer?.cancel();
     _zoneTransitionTimer?.cancel();
+    if (state.status == GameStatus.runOver &&
+        !_hasRecordedRunEnd &&
+        state.lastRunSummary != null) {
+      await _recordRunEnd(state.lastRunSummary!, state.player);
+    }
     _gameSaveSource.deleteSave();
 
     final mode = state.isDailyChallenge
@@ -1082,6 +1187,12 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       );
     }
 
+    if (state.status == GameStatus.runOver &&
+        !_hasRecordedRunEnd &&
+        state.lastRunSummary != null) {
+      await _recordRunEnd(state.lastRunSummary!, state.player);
+    }
+
     // Auto-save if game is still in progress
     if ((state.status == GameStatus.playing ||
             state.status == GameStatus.paused) &&
@@ -1090,7 +1201,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
         await _gameSaveSource.saveGame(
           seed: state.seed,
           isDailyChallenge: state.isDailyChallenge,
+          isWeeklyChallenge: state.isWeeklyChallenge,
           isHardcoreMode: state.isHardcoreMode,
+          classicSize: state.classicSize,
           runStartTime: state.runStartTime ?? DateTime.now(),
           canContinue: state.canContinue,
           continueCount: state.continueCount,
@@ -1102,7 +1215,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
           await _gameSaveSource.saveGame(
             seed: state.seed,
             isDailyChallenge: state.isDailyChallenge,
+            isWeeklyChallenge: state.isWeeklyChallenge,
             isHardcoreMode: state.isHardcoreMode,
+            classicSize: state.classicSize,
             runStartTime: state.runStartTime ?? DateTime.now(),
             canContinue: state.canContinue,
             continueCount: state.continueCount,
@@ -1130,7 +1245,9 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     await _gameSaveSource.saveGame(
       seed: state.seed,
       isDailyChallenge: state.isDailyChallenge,
+      isWeeklyChallenge: state.isWeeklyChallenge,
       isHardcoreMode: state.isHardcoreMode,
+      classicSize: state.classicSize,
       runStartTime: state.runStartTime ?? DateTime.now(),
       canContinue: state.canContinue,
       continueCount: state.continueCount,
@@ -1309,6 +1426,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       isWeeklyChallenge: state.isWeeklyChallenge,
       cellsToNextZone: cellsToNextZone,
       nextZone: nextZone,
+      correctFlags: player.correctFlags,
     );
   }
 
@@ -1321,7 +1439,13 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     return false;
   }
 
-  Future<void> _recordRunEnd(RunSummary summary, PlayerState player) async {
+  Future<void> _recordRunEnd(
+    RunSummary summary,
+    PlayerState player, {
+    bool showAd = true,
+  }) async {
+    if (_hasRecordedRunEnd) return;
+    _hasRecordedRunEnd = true;
     final mode = summary.isDailyChallenge
         ? 'daily'
         : summary.isWeeklyChallenge
@@ -1451,16 +1575,18 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     await _updateAchievements(summary);
 
     // Show rewarded interstitial ad every N runs (non-premium only)
-    final isPremium = _isPremium();
-    _adService.onRunCompleted(
-      isPremium: isPremium,
-      onCoinsRewarded: () async {
-        await _coinsSource.addCoins(25);
-        // Emit toast so UI can show "+25 coins" feedback
-        // ignore: invalid_use_of_visible_for_testing_member
-        emit(state.copyWith(pendingToast: '+25 coins'));
-      },
-    );
+    if (showAd) {
+      final isPremium = _isPremium();
+      _adService.onRunCompleted(
+        isPremium: isPremium,
+        onCoinsRewarded: () async {
+          await _coinsSource.addCoins(25);
+          if (!isClosed) {
+            add(const ShowToast(message: '+25 coins'));
+          }
+        },
+      );
+    }
   }
 
   /// Submit score to Firestore leaderboard (fire-and-forget).

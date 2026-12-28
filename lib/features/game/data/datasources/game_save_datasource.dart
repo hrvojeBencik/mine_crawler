@@ -4,6 +4,8 @@ import 'package:injectable/injectable.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../domain/entities/cell.dart';
 import '../../domain/entities/board.dart';
+import '../../domain/entities/classic_config.dart';
+import '../../domain/entities/hardcore_biome.dart';
 import '../../domain/entities/player_state.dart';
 import '../../domain/entities/power_up.dart';
 import '../../domain/engine/game_engine.dart';
@@ -39,6 +41,8 @@ class GameSaveDataSource {
     required int seed,
     required bool isDailyChallenge,
     required bool isHardcoreMode,
+    bool isWeeklyChallenge = false,
+    ClassicSize? classicSize,
     required DateTime runStartTime,
     required bool canContinue,
     required int continueCount,
@@ -65,7 +69,10 @@ class GameSaveDataSource {
       'seed': seed,
       'generatorVersion': GameEngine.generatorVersion,
       'isDailyChallenge': isDailyChallenge,
+      'isWeeklyChallenge': isWeeklyChallenge,
       'isHardcoreMode': isHardcoreMode,
+      'classicSize': classicSize?.index,
+      'minesRemoved': board.minesRemoved,
       'runStartTime': runStartTime.toIso8601String(),
       'canContinue': canContinue,
       'continueCount': continueCount,
@@ -86,6 +93,8 @@ class GameSaveDataSource {
         'lootCollected': player.lootCollected,
         'doubleScoreRemaining': player.doubleScoreRemaining,
         'shieldActive': player.shieldActive,
+        'coinsEarned': player.coinsEarned,
+        'coinMultiplier': player.coinMultiplier,
         'powerUps': player.powerUps
             .map((p) => {'type': p.type.index, 'uses': p.uses})
             .toList(),
@@ -133,17 +142,95 @@ class GameSaveDataSource {
         lootCollected: playerData['lootCollected'] as int,
         doubleScoreRemaining: playerData['doubleScoreRemaining'] as int,
         shieldActive: playerData['shieldActive'] as bool,
+        coinsEarned: playerData['coinsEarned'] as int? ?? 0,
+        coinMultiplier: playerData['coinMultiplier'] as int? ?? 1,
         powerUps: powerUps,
       );
 
       final seed = data['seed'] as int;
       final savedGeneratorVersion = data['generatorVersion'] as int? ?? 1;
+      final isHardcoreMode = data['isHardcoreMode'] as bool? ?? false;
+      final isWeeklyChallenge = data['isWeeklyChallenge'] as bool? ?? false;
+      final classicSizeIndex = data['classicSize'] as int?;
+      ClassicSize? classicSize;
+      if (classicSizeIndex != null) {
+        if (classicSizeIndex < 0 ||
+            classicSizeIndex >= ClassicSize.values.length) {
+          throw SaveIncompatibleException(
+            'invalid ClassicSize index: $classicSizeIndex',
+          );
+        }
+        classicSize = ClassicSize.values[classicSizeIndex];
+      }
 
       // Restore removed mines BEFORE board creation so regenerated
       // chunks produce correct adjacent counts.
       final removedMines =
           (data['removedMines'] as List?)?.cast<String>() ?? [];
-      var board = GameEngine.createBoard(seed, removedMines: removedMines);
+      Board board;
+      if (classicSize != null && classicSize != ClassicSize.unlimited) {
+        final config = ClassicConfig.fromSize(classicSize);
+        board = GameEngine.createClassicBoard(
+          seed,
+          config.rows,
+          config.cols,
+          config.mineCount,
+        );
+        // Re-apply first-click mine removals on finite board
+        if (removedMines.isNotEmpty) {
+          GameEngine.setRemovedMinePositions(removedMines);
+          for (final pos in removedMines) {
+            final parts = pos.split(',');
+            if (parts.length == 2) {
+              final r = int.tryParse(parts[0]);
+              final c = int.tryParse(parts[1]);
+              if (r != null && c != null && GameEngine.isInBounds(board, r, c)) {
+                var (b, cell) = GameEngine.getCell(board, r, c, seed);
+                board = GameEngine.updateCell(
+                  b,
+                  cell.copyWith(hasMine: false, isShadowMine: false),
+                );
+              }
+            }
+          }
+          // Recalculate adjacent counts across finite board after removals
+          for (int r = 0; r < config.rows; r++) {
+            for (int c = 0; c < config.cols; c++) {
+              int count = 0;
+              for (int dr = -1; dr <= 1; dr++) {
+                for (int dc = -1; dc <= 1; dc++) {
+                  if (dr == 0 && dc == 0) continue;
+                  final nr = r + dr;
+                  final nc = c + dc;
+                  if (GameEngine.isInBounds(board, nr, nc)) {
+                    final (b2, neighbor) = GameEngine.getCell(board, nr, nc, seed);
+                    board = b2;
+                    if (neighbor.hasMine && !neighbor.isShadowMine) count++;
+                  }
+                }
+              }
+              final (b3, cell) = GameEngine.getCell(board, r, c, seed);
+              board = b3;
+              if (cell.adjacentMines != count) {
+                board = GameEngine.updateCell(
+                  board,
+                  cell.copyWith(adjacentMines: count),
+                );
+              }
+            }
+          }
+        }
+        board = board.copyWith(
+          minesRemoved: data['minesRemoved'] as int? ?? removedMines.length,
+        );
+      } else {
+        board = GameEngine.createBoard(
+          seed,
+          removedMines: removedMines,
+          overrideBiomeResolver: isHardcoreMode ? HardcoreBiome.forZone : null,
+        );
+      }
+
       board = board.copyWith(
         viewportX: (data['viewportX'] as num).toDouble(),
         viewportY: (data['viewportY'] as num).toDouble(),
@@ -170,7 +257,9 @@ class GameSaveDataSource {
       return GameSaveState(
         seed: seed,
         isDailyChallenge: data['isDailyChallenge'] as bool,
-        isHardcoreMode: data['isHardcoreMode'] as bool? ?? false,
+        isWeeklyChallenge: isWeeklyChallenge,
+        isHardcoreMode: isHardcoreMode,
+        classicSize: classicSize,
         runStartTime: DateTime.parse(data['runStartTime'] as String),
         canContinue: data['canContinue'] as bool,
         continueCount: data['continueCount'] as int,
@@ -196,7 +285,9 @@ class GameSaveDataSource {
 class GameSaveState {
   final int seed;
   final bool isDailyChallenge;
+  final bool isWeeklyChallenge;
   final bool isHardcoreMode;
+  final ClassicSize? classicSize;
   final DateTime runStartTime;
   final bool canContinue;
   final int continueCount;
@@ -212,7 +303,9 @@ class GameSaveState {
     required this.continueCount,
     required this.player,
     required this.board,
+    this.isWeeklyChallenge = false,
     this.isHardcoreMode = false,
+    this.classicSize,
     this.generatorVersion = 1,
   });
 }

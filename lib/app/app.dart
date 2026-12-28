@@ -20,9 +20,8 @@ class MineCrawlerApp extends StatelessWidget {
         BlocProvider<AuthBloc>(
           create: (_) => getIt<AuthBloc>()..add(const SignIn()),
         ),
-        BlocProvider<SubscriptionBloc>(
-          create: (_) =>
-              getIt<SubscriptionBloc>()..add(const LoadSubscription()),
+        BlocProvider<SubscriptionBloc>.value(
+          value: getIt<SubscriptionBloc>()..add(const LoadSubscription()),
         ),
         BlocProvider<AchievementsBloc>(
           create: (_) =>

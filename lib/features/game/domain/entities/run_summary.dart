@@ -25,5 +25,6 @@ abstract class RunSummary with _$RunSummary {
     @Default(false) bool isWeeklyChallenge,
     @Default(0) int cellsToNextZone,
     @Default(0) int nextZone,
+    @Default(0) int correctFlags,
   }) = _RunSummary;
 }

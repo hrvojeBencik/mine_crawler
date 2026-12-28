@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$RunSummary {
 
- int get finalScore; int get cellsRevealed; int get minesHit; int get longestStreak; int get deepestZone; int get lootCollected; Duration get runDuration; DateTime get timestamp; int get seed; bool get isNewBest; bool get isDailyChallenge; bool get isCompleted; int get coinsEarned; ClassicSize? get classicSize; bool get isHardcoreMode; bool get isWeeklyChallenge; int get cellsToNextZone; int get nextZone;
+ int get finalScore; int get cellsRevealed; int get minesHit; int get longestStreak; int get deepestZone; int get lootCollected; Duration get runDuration; DateTime get timestamp; int get seed; bool get isNewBest; bool get isDailyChallenge; bool get isCompleted; int get coinsEarned; ClassicSize? get classicSize; bool get isHardcoreMode; bool get isWeeklyChallenge; int get cellsToNextZone; int get nextZone; int get correctFlags;
 /// Create a copy of RunSummary
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +25,16 @@ $RunSummaryCopyWith<RunSummary> get copyWith => _$RunSummaryCopyWithImpl<RunSumm
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RunSummary&&(identical(other.finalScore, finalScore) || other.finalScore == finalScore)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&(identical(other.runDuration, runDuration) || other.runDuration == runDuration)&&(identical(other.timestamp, timestamp) || other.timestamp == timestamp)&&(identical(other.seed, seed) || other.seed == seed)&&(identical(other.isNewBest, isNewBest) || other.isNewBest == isNewBest)&&(identical(other.isDailyChallenge, isDailyChallenge) || other.isDailyChallenge == isDailyChallenge)&&(identical(other.isCompleted, isCompleted) || other.isCompleted == isCompleted)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned)&&(identical(other.classicSize, classicSize) || other.classicSize == classicSize)&&(identical(other.isHardcoreMode, isHardcoreMode) || other.isHardcoreMode == isHardcoreMode)&&(identical(other.isWeeklyChallenge, isWeeklyChallenge) || other.isWeeklyChallenge == isWeeklyChallenge)&&(identical(other.cellsToNextZone, cellsToNextZone) || other.cellsToNextZone == cellsToNextZone)&&(identical(other.nextZone, nextZone) || other.nextZone == nextZone));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RunSummary&&(identical(other.finalScore, finalScore) || other.finalScore == finalScore)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&(identical(other.runDuration, runDuration) || other.runDuration == runDuration)&&(identical(other.timestamp, timestamp) || other.timestamp == timestamp)&&(identical(other.seed, seed) || other.seed == seed)&&(identical(other.isNewBest, isNewBest) || other.isNewBest == isNewBest)&&(identical(other.isDailyChallenge, isDailyChallenge) || other.isDailyChallenge == isDailyChallenge)&&(identical(other.isCompleted, isCompleted) || other.isCompleted == isCompleted)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned)&&(identical(other.classicSize, classicSize) || other.classicSize == classicSize)&&(identical(other.isHardcoreMode, isHardcoreMode) || other.isHardcoreMode == isHardcoreMode)&&(identical(other.isWeeklyChallenge, isWeeklyChallenge) || other.isWeeklyChallenge == isWeeklyChallenge)&&(identical(other.cellsToNextZone, cellsToNextZone) || other.cellsToNextZone == cellsToNextZone)&&(identical(other.nextZone, nextZone) || other.nextZone == nextZone)&&(identical(other.correctFlags, correctFlags) || other.correctFlags == correctFlags));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,finalScore,cellsRevealed,minesHit,longestStreak,deepestZone,lootCollected,runDuration,timestamp,seed,isNewBest,isDailyChallenge,isCompleted,coinsEarned,classicSize,isHardcoreMode,isWeeklyChallenge,cellsToNextZone,nextZone);
+int get hashCode => Object.hashAll([runtimeType,finalScore,cellsRevealed,minesHit,longestStreak,deepestZone,lootCollected,runDuration,timestamp,seed,isNewBest,isDailyChallenge,isCompleted,coinsEarned,classicSize,isHardcoreMode,isWeeklyChallenge,cellsToNextZone,nextZone,correctFlags]);
 
 @override
 String toString() {
-  return 'RunSummary(finalScore: $finalScore, cellsRevealed: $cellsRevealed, minesHit: $minesHit, longestStreak: $longestStreak, deepestZone: $deepestZone, lootCollected: $lootCollected, runDuration: $runDuration, timestamp: $timestamp, seed: $seed, isNewBest: $isNewBest, isDailyChallenge: $isDailyChallenge, isCompleted: $isCompleted, coinsEarned: $coinsEarned, classicSize: $classicSize, isHardcoreMode: $isHardcoreMode, isWeeklyChallenge: $isWeeklyChallenge, cellsToNextZone: $cellsToNextZone, nextZone: $nextZone)';
+  return 'RunSummary(finalScore: $finalScore, cellsRevealed: $cellsRevealed, minesHit: $minesHit, longestStreak: $longestStreak, deepestZone: $deepestZone, lootCollected: $lootCollected, runDuration: $runDuration, timestamp: $timestamp, seed: $seed, isNewBest: $isNewBest, isDailyChallenge: $isDailyChallenge, isCompleted: $isCompleted, coinsEarned: $coinsEarned, classicSize: $classicSize, isHardcoreMode: $isHardcoreMode, isWeeklyChallenge: $isWeeklyChallenge, cellsToNextZone: $cellsToNextZone, nextZone: $nextZone, correctFlags: $correctFlags)';
 }
 
 
@@ -45,7 +45,7 @@ abstract mixin class $RunSummaryCopyWith<$Res>  {
   factory $RunSummaryCopyWith(RunSummary value, $Res Function(RunSummary) _then) = _$RunSummaryCopyWithImpl;
 @useResult
 $Res call({
- int finalScore, int cellsRevealed, int minesHit, int longestStreak, int deepestZone, int lootCollected, Duration runDuration, DateTime timestamp, int seed, bool isNewBest, bool isDailyChallenge, bool isCompleted, int coinsEarned, ClassicSize? classicSize, bool isHardcoreMode, bool isWeeklyChallenge, int cellsToNextZone, int nextZone
+ int finalScore, int cellsRevealed, int minesHit, int longestStreak, int deepestZone, int lootCollected, Duration runDuration, DateTime timestamp, int seed, bool isNewBest, bool isDailyChallenge, bool isCompleted, int coinsEarned, ClassicSize? classicSize, bool isHardcoreMode, bool isWeeklyChallenge, int cellsToNextZone, int nextZone, int correctFlags
 });
 
 
@@ -62,7 +62,7 @@ class _$RunSummaryCopyWithImpl<$Res>
 
 /// Create a copy of RunSummary
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? finalScore = null,Object? cellsRevealed = null,Object? minesHit = null,Object? longestStreak = null,Object? deepestZone = null,Object? lootCollected = null,Object? runDuration = null,Object? timestamp = null,Object? seed = null,Object? isNewBest = null,Object? isDailyChallenge = null,Object? isCompleted = null,Object? coinsEarned = null,Object? classicSize = freezed,Object? isHardcoreMode = null,Object? isWeeklyChallenge = null,Object? cellsToNextZone = null,Object? nextZone = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? finalScore = null,Object? cellsRevealed = null,Object? minesHit = null,Object? longestStreak = null,Object? deepestZone = null,Object? lootCollected = null,Object? runDuration = null,Object? timestamp = null,Object? seed = null,Object? isNewBest = null,Object? isDailyChallenge = null,Object? isCompleted = null,Object? coinsEarned = null,Object? classicSize = freezed,Object? isHardcoreMode = null,Object? isWeeklyChallenge = null,Object? cellsToNextZone = null,Object? nextZone = null,Object? correctFlags = null,}) {
   return _then(_self.copyWith(
 finalScore: null == finalScore ? _self.finalScore : finalScore // ignore: cast_nullable_to_non_nullable
 as int,cellsRevealed: null == cellsRevealed ? _self.cellsRevealed : cellsRevealed // ignore: cast_nullable_to_non_nullable
@@ -82,6 +82,7 @@ as ClassicSize?,isHardcoreMode: null == isHardcoreMode ? _self.isHardcoreMode : 
 as bool,isWeeklyChallenge: null == isWeeklyChallenge ? _self.isWeeklyChallenge : isWeeklyChallenge // ignore: cast_nullable_to_non_nullable
 as bool,cellsToNextZone: null == cellsToNextZone ? _self.cellsToNextZone : cellsToNextZone // ignore: cast_nullable_to_non_nullable
 as int,nextZone: null == nextZone ? _self.nextZone : nextZone // ignore: cast_nullable_to_non_nullable
+as int,correctFlags: null == correctFlags ? _self.correctFlags : correctFlags // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }
@@ -167,10 +168,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int finalScore,  int cellsRevealed,  int minesHit,  int longestStreak,  int deepestZone,  int lootCollected,  Duration runDuration,  DateTime timestamp,  int seed,  bool isNewBest,  bool isDailyChallenge,  bool isCompleted,  int coinsEarned,  ClassicSize? classicSize,  bool isHardcoreMode,  bool isWeeklyChallenge,  int cellsToNextZone,  int nextZone)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int finalScore,  int cellsRevealed,  int minesHit,  int longestStreak,  int deepestZone,  int lootCollected,  Duration runDuration,  DateTime timestamp,  int seed,  bool isNewBest,  bool isDailyChallenge,  bool isCompleted,  int coinsEarned,  ClassicSize? classicSize,  bool isHardcoreMode,  bool isWeeklyChallenge,  int cellsToNextZone,  int nextZone,  int correctFlags)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RunSummary() when $default != null:
-return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longestStreak,_that.deepestZone,_that.lootCollected,_that.runDuration,_that.timestamp,_that.seed,_that.isNewBest,_that.isDailyChallenge,_that.isCompleted,_that.coinsEarned,_that.classicSize,_that.isHardcoreMode,_that.isWeeklyChallenge,_that.cellsToNextZone,_that.nextZone);case _:
+return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longestStreak,_that.deepestZone,_that.lootCollected,_that.runDuration,_that.timestamp,_that.seed,_that.isNewBest,_that.isDailyChallenge,_that.isCompleted,_that.coinsEarned,_that.classicSize,_that.isHardcoreMode,_that.isWeeklyChallenge,_that.cellsToNextZone,_that.nextZone,_that.correctFlags);case _:
   return orElse();
 
 }
@@ -188,10 +189,10 @@ return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longes
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int finalScore,  int cellsRevealed,  int minesHit,  int longestStreak,  int deepestZone,  int lootCollected,  Duration runDuration,  DateTime timestamp,  int seed,  bool isNewBest,  bool isDailyChallenge,  bool isCompleted,  int coinsEarned,  ClassicSize? classicSize,  bool isHardcoreMode,  bool isWeeklyChallenge,  int cellsToNextZone,  int nextZone)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int finalScore,  int cellsRevealed,  int minesHit,  int longestStreak,  int deepestZone,  int lootCollected,  Duration runDuration,  DateTime timestamp,  int seed,  bool isNewBest,  bool isDailyChallenge,  bool isCompleted,  int coinsEarned,  ClassicSize? classicSize,  bool isHardcoreMode,  bool isWeeklyChallenge,  int cellsToNextZone,  int nextZone,  int correctFlags)  $default,) {final _that = this;
 switch (_that) {
 case _RunSummary():
-return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longestStreak,_that.deepestZone,_that.lootCollected,_that.runDuration,_that.timestamp,_that.seed,_that.isNewBest,_that.isDailyChallenge,_that.isCompleted,_that.coinsEarned,_that.classicSize,_that.isHardcoreMode,_that.isWeeklyChallenge,_that.cellsToNextZone,_that.nextZone);case _:
+return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longestStreak,_that.deepestZone,_that.lootCollected,_that.runDuration,_that.timestamp,_that.seed,_that.isNewBest,_that.isDailyChallenge,_that.isCompleted,_that.coinsEarned,_that.classicSize,_that.isHardcoreMode,_that.isWeeklyChallenge,_that.cellsToNextZone,_that.nextZone,_that.correctFlags);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -208,10 +209,10 @@ return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longes
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int finalScore,  int cellsRevealed,  int minesHit,  int longestStreak,  int deepestZone,  int lootCollected,  Duration runDuration,  DateTime timestamp,  int seed,  bool isNewBest,  bool isDailyChallenge,  bool isCompleted,  int coinsEarned,  ClassicSize? classicSize,  bool isHardcoreMode,  bool isWeeklyChallenge,  int cellsToNextZone,  int nextZone)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int finalScore,  int cellsRevealed,  int minesHit,  int longestStreak,  int deepestZone,  int lootCollected,  Duration runDuration,  DateTime timestamp,  int seed,  bool isNewBest,  bool isDailyChallenge,  bool isCompleted,  int coinsEarned,  ClassicSize? classicSize,  bool isHardcoreMode,  bool isWeeklyChallenge,  int cellsToNextZone,  int nextZone,  int correctFlags)?  $default,) {final _that = this;
 switch (_that) {
 case _RunSummary() when $default != null:
-return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longestStreak,_that.deepestZone,_that.lootCollected,_that.runDuration,_that.timestamp,_that.seed,_that.isNewBest,_that.isDailyChallenge,_that.isCompleted,_that.coinsEarned,_that.classicSize,_that.isHardcoreMode,_that.isWeeklyChallenge,_that.cellsToNextZone,_that.nextZone);case _:
+return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longestStreak,_that.deepestZone,_that.lootCollected,_that.runDuration,_that.timestamp,_that.seed,_that.isNewBest,_that.isDailyChallenge,_that.isCompleted,_that.coinsEarned,_that.classicSize,_that.isHardcoreMode,_that.isWeeklyChallenge,_that.cellsToNextZone,_that.nextZone,_that.correctFlags);case _:
   return null;
 
 }
@@ -223,7 +224,7 @@ return $default(_that.finalScore,_that.cellsRevealed,_that.minesHit,_that.longes
 
 
 class _RunSummary implements RunSummary {
-  const _RunSummary({required this.finalScore, required this.cellsRevealed, required this.minesHit, required this.longestStreak, required this.deepestZone, required this.lootCollected, required this.runDuration, required this.timestamp, required this.seed, this.isNewBest = false, this.isDailyChallenge = false, this.isCompleted = false, this.coinsEarned = 0, this.classicSize, this.isHardcoreMode = false, this.isWeeklyChallenge = false, this.cellsToNextZone = 0, this.nextZone = 0});
+  const _RunSummary({required this.finalScore, required this.cellsRevealed, required this.minesHit, required this.longestStreak, required this.deepestZone, required this.lootCollected, required this.runDuration, required this.timestamp, required this.seed, this.isNewBest = false, this.isDailyChallenge = false, this.isCompleted = false, this.coinsEarned = 0, this.classicSize, this.isHardcoreMode = false, this.isWeeklyChallenge = false, this.cellsToNextZone = 0, this.nextZone = 0, this.correctFlags = 0});
   
 
 @override final  int finalScore;
@@ -244,6 +245,7 @@ class _RunSummary implements RunSummary {
 @override@JsonKey() final  bool isWeeklyChallenge;
 @override@JsonKey() final  int cellsToNextZone;
 @override@JsonKey() final  int nextZone;
+@override@JsonKey() final  int correctFlags;
 
 /// Create a copy of RunSummary
 /// with the given fields replaced by the non-null parameter values.
@@ -255,16 +257,16 @@ _$RunSummaryCopyWith<_RunSummary> get copyWith => __$RunSummaryCopyWithImpl<_Run
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RunSummary&&(identical(other.finalScore, finalScore) || other.finalScore == finalScore)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&(identical(other.runDuration, runDuration) || other.runDuration == runDuration)&&(identical(other.timestamp, timestamp) || other.timestamp == timestamp)&&(identical(other.seed, seed) || other.seed == seed)&&(identical(other.isNewBest, isNewBest) || other.isNewBest == isNewBest)&&(identical(other.isDailyChallenge, isDailyChallenge) || other.isDailyChallenge == isDailyChallenge)&&(identical(other.isCompleted, isCompleted) || other.isCompleted == isCompleted)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned)&&(identical(other.classicSize, classicSize) || other.classicSize == classicSize)&&(identical(other.isHardcoreMode, isHardcoreMode) || other.isHardcoreMode == isHardcoreMode)&&(identical(other.isWeeklyChallenge, isWeeklyChallenge) || other.isWeeklyChallenge == isWeeklyChallenge)&&(identical(other.cellsToNextZone, cellsToNextZone) || other.cellsToNextZone == cellsToNextZone)&&(identical(other.nextZone, nextZone) || other.nextZone == nextZone));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RunSummary&&(identical(other.finalScore, finalScore) || other.finalScore == finalScore)&&(identical(other.cellsRevealed, cellsRevealed) || other.cellsRevealed == cellsRevealed)&&(identical(other.minesHit, minesHit) || other.minesHit == minesHit)&&(identical(other.longestStreak, longestStreak) || other.longestStreak == longestStreak)&&(identical(other.deepestZone, deepestZone) || other.deepestZone == deepestZone)&&(identical(other.lootCollected, lootCollected) || other.lootCollected == lootCollected)&&(identical(other.runDuration, runDuration) || other.runDuration == runDuration)&&(identical(other.timestamp, timestamp) || other.timestamp == timestamp)&&(identical(other.seed, seed) || other.seed == seed)&&(identical(other.isNewBest, isNewBest) || other.isNewBest == isNewBest)&&(identical(other.isDailyChallenge, isDailyChallenge) || other.isDailyChallenge == isDailyChallenge)&&(identical(other.isCompleted, isCompleted) || other.isCompleted == isCompleted)&&(identical(other.coinsEarned, coinsEarned) || other.coinsEarned == coinsEarned)&&(identical(other.classicSize, classicSize) || other.classicSize == classicSize)&&(identical(other.isHardcoreMode, isHardcoreMode) || other.isHardcoreMode == isHardcoreMode)&&(identical(other.isWeeklyChallenge, isWeeklyChallenge) || other.isWeeklyChallenge == isWeeklyChallenge)&&(identical(other.cellsToNextZone, cellsToNextZone) || other.cellsToNextZone == cellsToNextZone)&&(identical(other.nextZone, nextZone) || other.nextZone == nextZone)&&(identical(other.correctFlags, correctFlags) || other.correctFlags == correctFlags));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,finalScore,cellsRevealed,minesHit,longestStreak,deepestZone,lootCollected,runDuration,timestamp,seed,isNewBest,isDailyChallenge,isCompleted,coinsEarned,classicSize,isHardcoreMode,isWeeklyChallenge,cellsToNextZone,nextZone);
+int get hashCode => Object.hashAll([runtimeType,finalScore,cellsRevealed,minesHit,longestStreak,deepestZone,lootCollected,runDuration,timestamp,seed,isNewBest,isDailyChallenge,isCompleted,coinsEarned,classicSize,isHardcoreMode,isWeeklyChallenge,cellsToNextZone,nextZone,correctFlags]);
 
 @override
 String toString() {
-  return 'RunSummary(finalScore: $finalScore, cellsRevealed: $cellsRevealed, minesHit: $minesHit, longestStreak: $longestStreak, deepestZone: $deepestZone, lootCollected: $lootCollected, runDuration: $runDuration, timestamp: $timestamp, seed: $seed, isNewBest: $isNewBest, isDailyChallenge: $isDailyChallenge, isCompleted: $isCompleted, coinsEarned: $coinsEarned, classicSize: $classicSize, isHardcoreMode: $isHardcoreMode, isWeeklyChallenge: $isWeeklyChallenge, cellsToNextZone: $cellsToNextZone, nextZone: $nextZone)';
+  return 'RunSummary(finalScore: $finalScore, cellsRevealed: $cellsRevealed, minesHit: $minesHit, longestStreak: $longestStreak, deepestZone: $deepestZone, lootCollected: $lootCollected, runDuration: $runDuration, timestamp: $timestamp, seed: $seed, isNewBest: $isNewBest, isDailyChallenge: $isDailyChallenge, isCompleted: $isCompleted, coinsEarned: $coinsEarned, classicSize: $classicSize, isHardcoreMode: $isHardcoreMode, isWeeklyChallenge: $isWeeklyChallenge, cellsToNextZone: $cellsToNextZone, nextZone: $nextZone, correctFlags: $correctFlags)';
 }
 
 
@@ -275,7 +277,7 @@ abstract mixin class _$RunSummaryCopyWith<$Res> implements $RunSummaryCopyWith<$
   factory _$RunSummaryCopyWith(_RunSummary value, $Res Function(_RunSummary) _then) = __$RunSummaryCopyWithImpl;
 @override @useResult
 $Res call({
- int finalScore, int cellsRevealed, int minesHit, int longestStreak, int deepestZone, int lootCollected, Duration runDuration, DateTime timestamp, int seed, bool isNewBest, bool isDailyChallenge, bool isCompleted, int coinsEarned, ClassicSize? classicSize, bool isHardcoreMode, bool isWeeklyChallenge, int cellsToNextZone, int nextZone
+ int finalScore, int cellsRevealed, int minesHit, int longestStreak, int deepestZone, int lootCollected, Duration runDuration, DateTime timestamp, int seed, bool isNewBest, bool isDailyChallenge, bool isCompleted, int coinsEarned, ClassicSize? classicSize, bool isHardcoreMode, bool isWeeklyChallenge, int cellsToNextZone, int nextZone, int correctFlags
 });
 
 
@@ -292,7 +294,7 @@ class __$RunSummaryCopyWithImpl<$Res>
 
 /// Create a copy of RunSummary
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? finalScore = null,Object? cellsRevealed = null,Object? minesHit = null,Object? longestStreak = null,Object? deepestZone = null,Object? lootCollected = null,Object? runDuration = null,Object? timestamp = null,Object? seed = null,Object? isNewBest = null,Object? isDailyChallenge = null,Object? isCompleted = null,Object? coinsEarned = null,Object? classicSize = freezed,Object? isHardcoreMode = null,Object? isWeeklyChallenge = null,Object? cellsToNextZone = null,Object? nextZone = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? finalScore = null,Object? cellsRevealed = null,Object? minesHit = null,Object? longestStreak = null,Object? deepestZone = null,Object? lootCollected = null,Object? runDuration = null,Object? timestamp = null,Object? seed = null,Object? isNewBest = null,Object? isDailyChallenge = null,Object? isCompleted = null,Object? coinsEarned = null,Object? classicSize = freezed,Object? isHardcoreMode = null,Object? isWeeklyChallenge = null,Object? cellsToNextZone = null,Object? nextZone = null,Object? correctFlags = null,}) {
   return _then(_RunSummary(
 finalScore: null == finalScore ? _self.finalScore : finalScore // ignore: cast_nullable_to_non_nullable
 as int,cellsRevealed: null == cellsRevealed ? _self.cellsRevealed : cellsRevealed // ignore: cast_nullable_to_non_nullable
@@ -312,6 +314,7 @@ as ClassicSize?,isHardcoreMode: null == isHardcoreMode ? _self.isHardcoreMode : 
 as bool,isWeeklyChallenge: null == isWeeklyChallenge ? _self.isWeeklyChallenge : isWeeklyChallenge // ignore: cast_nullable_to_non_nullable
 as bool,cellsToNextZone: null == cellsToNextZone ? _self.cellsToNextZone : cellsToNextZone // ignore: cast_nullable_to_non_nullable
 as int,nextZone: null == nextZone ? _self.nextZone : nextZone // ignore: cast_nullable_to_non_nullable
+as int,correctFlags: null == correctFlags ? _self.correctFlags : correctFlags // ignore: cast_nullable_to_non_nullable
 as int,
   ));
 }

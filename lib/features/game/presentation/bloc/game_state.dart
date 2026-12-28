@@ -66,8 +66,8 @@ abstract class GameState with _$GameState {
   /// True if playing any classic variant (finite or unlimited).
   bool get isClassicMode => classicSize != null;
 
-  /// True if playing classic mode with no boosts (all classic variants).
-  bool get isVanillaMode => classicSize != null;
+  /// True if playing classic or hardcore mode (no power-ups/loot).
+  bool get isVanillaMode => classicSize != null || isHardcoreMode;
 
   /// True if playing a finite-board classic game (small/medium/large).
   bool get isFiniteBoard =>

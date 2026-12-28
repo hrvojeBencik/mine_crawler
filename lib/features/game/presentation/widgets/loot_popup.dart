@@ -112,7 +112,7 @@ class _LootPopupState extends State<LootPopup> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
+    final screenSize = MediaQuery.sizeOf(context);
 
     return AnimatedBuilder(
       animation: Listenable.merge([

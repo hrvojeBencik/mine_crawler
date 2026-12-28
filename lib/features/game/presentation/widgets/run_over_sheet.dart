@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../../core/constants/store_links.dart';
 import '../../../../app/di.dart';
+import '../../../../app/router.gr.dart';
+import '../../../../core/constants/store_links.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
 import '../../../../core/services/share_image_service.dart';
@@ -19,6 +22,8 @@ import '../../../daily_challenge/domain/daily_challenge_share.dart';
 import '../../../daily_challenge/domain/weekly_challenge_pool.dart';
 import '../../../achievements/data/datasources/achievements_local_datasource.dart';
 import '../../../statistics/data/datasources/statistics_local_datasource.dart';
+import '../../../subscription/presentation/bloc/subscription_bloc.dart';
+import '../../../subscription/presentation/bloc/subscription_state.dart';
 import '../../domain/entities/biome_config.dart';
 import '../../domain/entities/classic_config.dart';
 import '../../domain/entities/run_summary.dart';
@@ -28,6 +33,7 @@ class RunOverSheet extends StatefulWidget {
   final RunSummary summary;
   final bool canContinue;
   final VoidCallback onContinue;
+  final VoidCallback? onDoubleCoins;
   final VoidCallback onRetry;
   final VoidCallback onHome;
 
@@ -36,6 +42,7 @@ class RunOverSheet extends StatefulWidget {
     required this.summary,
     required this.canContinue,
     required this.onContinue,
+    this.onDoubleCoins,
     required this.onRetry,
     required this.onHome,
   });
@@ -50,6 +57,8 @@ class _RunOverSheetState extends State<RunOverSheet>
   late Animation<double> _fadeIn;
   late Animation<double> _slideUp;
   bool _isLoadingAd = false;
+  bool _isLoadingDoubleCoinsAd = false;
+  bool _coinsDoubled = false;
   bool _otherButtonsEnabled = false;
   Timer? _buttonDelayTimer;
 
@@ -217,7 +226,7 @@ class _RunOverSheetState extends State<RunOverSheet>
       DailyChallengeType.reachScore => s.finalScore,
       DailyChallengeType.achieveStreak => s.longestStreak,
       DailyChallengeType.reachZone => s.deepestZone,
-      DailyChallengeType.correctFlags => 0, // not stored in summary
+      DailyChallengeType.correctFlags => s.correctFlags,
     };
     final fraction = (progress / goal.target).clamp(0.0, 1.0);
     final complete = s.isCompleted;
@@ -291,6 +300,35 @@ class _RunOverSheetState extends State<RunOverSheet>
         analytics.logRewardedAdFailed(placement: 'run_over_continue');
         if (mounted) {
           setState(() => _isLoadingAd = false);
+          AppToast.info(
+            context,
+            'Ad not available right now. Try again.',
+            icon: Icons.videocam_off_rounded,
+          );
+        }
+      },
+    );
+  }
+
+  void _watchAdToDoubleCoins() {
+    if (_isLoadingDoubleCoinsAd || _coinsDoubled) return;
+    final analytics = getIt<AnalyticsService>();
+    setState(() => _isLoadingDoubleCoinsAd = true);
+    getIt<AdService>().loadRewardedAd(
+      onRewarded: () {
+        analytics.logRewardedAdCompleted(reward: 'double_run_coins');
+        if (mounted) {
+          setState(() {
+            _isLoadingDoubleCoinsAd = false;
+            _coinsDoubled = true;
+          });
+          widget.onDoubleCoins?.call();
+        }
+      },
+      onFailed: () {
+        analytics.logRewardedAdFailed(placement: 'run_over_double_coins');
+        if (mounted) {
+          setState(() => _isLoadingDoubleCoinsAd = false);
           AppToast.info(
             context,
             'Ad not available right now. Try again.',
@@ -398,6 +436,12 @@ class _RunOverSheetState extends State<RunOverSheet>
     final biome = BiomeConfig.forZone(_summary.deepestZone);
     final minutes = _summary.runDuration.inMinutes;
     final seconds = _summary.runDuration.inSeconds % 60;
+    final isPremium = context.select<SubscriptionBloc, bool>(
+      (bloc) => bloc.state.maybeWhen(
+        loaded: (status, _) => status.isPremium,
+        orElse: () => false,
+      ),
+    );
 
     return AnimatedBuilder(
       animation: _controller,
@@ -598,7 +642,7 @@ class _RunOverSheetState extends State<RunOverSheet>
                                   ],
                                 ),
                               ),
-                              // Continue via rewarded ad
+                              // Continue via Pro free continue or rewarded ad
                               if (_showAdButton)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 14),
@@ -637,22 +681,32 @@ class _RunOverSheetState extends State<RunOverSheet>
                                           color: Colors.transparent,
                                           child: InkWell(
                                             borderRadius: BorderRadius.circular(14),
-                                            onTap: _isLoadingAd ? null : _watchAdToContinue,
+                                            onTap: isPremium
+                                                ? widget.onContinue
+                                                : (_isLoadingAd ? null : _watchAdToContinue),
                                             child: Padding(
                                               padding: const EdgeInsets.symmetric(vertical: 16),
                                               child: Row(
                                                 mainAxisAlignment: MainAxisAlignment.center,
                                                 children: [
-                                                  if (_isLoadingAd)
+                                                  if (!isPremium && _isLoadingAd)
                                                     const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
                                                   else
-                                                    const Icon(Icons.play_circle_filled_rounded, color: Colors.white, size: 22),
+                                                    Icon(
+                                                      isPremium
+                                                          ? Icons.favorite_rounded
+                                                          : Icons.play_circle_filled_rounded,
+                                                      color: Colors.white,
+                                                      size: 22,
+                                                    ),
                                                   const SizedBox(width: 10),
                                                   Text(
-                                                    _isLoadingAd ? 'Loading...' : 'Continue \u2014 Watch Ad',
+                                                    isPremium
+                                                        ? 'Continue \u2014 Free (Pro)'
+                                                        : (_isLoadingAd ? 'Loading...' : 'Continue \u2014 Watch Ad'),
                                                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 0.5),
                                                   ),
-                                                  if (!_isLoadingAd) ...[
+                                                  if (!isPremium && !_isLoadingAd) ...[
                                                     const SizedBox(width: 8),
                                                     Container(
                                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -671,6 +725,52 @@ class _RunOverSheetState extends State<RunOverSheet>
                                             ),
                                           ),
                                         ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              // 2x Coins via Rewarded Ad
+                              if (!isPremium &&
+                                  !_isClassicFinite &&
+                                  _summary.coinsEarned > 0 &&
+                                  !_coinsDoubled &&
+                                  widget.onDoubleCoins != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _isLoadingDoubleCoinsAd
+                                          ? null
+                                          : _watchAdToDoubleCoins,
+                                      icon: _isLoadingDoubleCoinsAd
+                                          ? const SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Color(0xFFFFD700),
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.monetization_on_rounded,
+                                              size: 18,
+                                            ),
+                                      label: Text(
+                                        _isLoadingDoubleCoinsAd
+                                            ? 'Loading...'
+                                            : '2x Coins (+${_summary.coinsEarned}) \u2014 Watch Ad',
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        side: BorderSide(
+                                          color: const Color(0xFFFFD700)
+                                              .withValues(alpha: 0.6),
+                                        ),
+                                        foregroundColor: const Color(0xFFFFD700),
                                       ),
                                     ),
                                   ),
@@ -747,6 +847,27 @@ class _RunOverSheetState extends State<RunOverSheet>
                                   ),
                                 ),
                               ),
+                              if (!isPremium)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: TextButton.icon(
+                                    onPressed: () =>
+                                        context.router.push(const PaywallRoute()),
+                                    icon: const Icon(
+                                      Icons.workspace_premium_rounded,
+                                      size: 16,
+                                      color: Color(0xFFFFD700),
+                                    ),
+                                    label: const Text(
+                                      'Remove Ads \u00b7 Go Pro',
+                                      style: TextStyle(
+                                        color: Color(0xFFFFD700),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -908,7 +1029,7 @@ class _ExpandableStatsCardState extends State<_ExpandableStatsCard>
           ),
           SizeTransition(
             sizeFactor: _expandAnimation,
-            axisAlignment: -1.0,
+            alignment: Alignment.topCenter,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: widget.child,
@@ -1002,7 +1123,7 @@ class _DevSummaryEditorState extends State<_DevSummaryEditor> {
         20,
         16,
         20,
-        16 + MediaQuery.of(context).viewInsets.bottom,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
