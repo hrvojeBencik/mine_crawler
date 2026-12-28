@@ -17,6 +17,11 @@ class FlagModeService {
 
   Box get _box => Hive.box(AppConstants.hiveSettingsBox);
   static const _modeKey = 'interaction_mode';
+  static const _longPressMsKey = 'long_press_ms';
+
+  static const int fastHoldMs = 200;
+  static const int normalHoldMs = 260;
+  static const int slowHoldMs = 420;
 
   InteractionMode get mode {
     final value = _box.get(_modeKey, defaultValue: 'reveal') as String;
@@ -26,6 +31,22 @@ class FlagModeService {
   Future<void> setMode(InteractionMode mode) async {
     await _box.put(_modeKey, mode.name);
   }
+
+  int get longPressMs {
+    final value =
+        _box.get(_longPressMsKey, defaultValue: normalHoldMs) as int;
+    return value.clamp(150, 600);
+  }
+
+  Future<void> setLongPressMs(int ms) async {
+    await _box.put(_longPressMsKey, ms.clamp(150, 600));
+  }
+
+  String get longPressLabel => switch (longPressMs) {
+    <= 210 => 'Fast (${longPressMs}ms)',
+    >= 380 => 'Slow (${longPressMs}ms)',
+    _ => 'Normal (${longPressMs}ms)',
+  };
 
   bool get isRevealMode => mode == InteractionMode.reveal;
   bool get isFlagMode => mode == InteractionMode.flag;

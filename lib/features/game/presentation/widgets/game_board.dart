@@ -61,6 +61,13 @@ class _GameBoardState extends State<GameBoard>
   late AnimationController _highlightController;
   final _highlightOpacity = ValueNotifier<double>(0.0);
 
+  // Fast, pan-tolerant hold-to-flag timer (replaces slow 500ms LongPress)
+  Timer? _holdTimer;
+  int? _holdPointerId;
+  Offset _holdStartPos = Offset.zero;
+  bool _holdTriggered = false;
+  int _activePointers = 0;
+
   // Active cell skin — cached per build to avoid repeated Hive reads.
   CellSkin? _cachedSkin;
   CellSkin get _activeSkin {
@@ -181,8 +188,15 @@ class _GameBoardState extends State<GameBoard>
     );
   }
 
+  void _cancelHoldTimer() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _holdPointerId = null;
+  }
+
   @override
   void dispose() {
+    _cancelHoldTimer();
     _shimmerController.dispose();
     _shimmerTimer?.cancel();
     _shimmerNotifier.dispose();
@@ -428,77 +442,130 @@ Widget _buildTapLayer(
     GameState state,
     BoxConstraints constraints,
   ) {
-    return GestureDetector(
+    return Listener(
       behavior: HitTestBehavior.translucent,
-      onTapUp: (details) {
-        if (state.board == null || _isPanning) return;
-
-        final (row, col) = _screenToCell(details.localPosition);
-
-        // Skip taps outside finite board bounds
-        if (!GameEngine.isInBounds(state.board!, row, col)) return;
-
-        final cell = _getCellAt(state.board!, row, col);
-
-        // When a boost is targeting, always use it regardless of flag mode
-        if (state.targetingPowerUp != null) {
-          HapticFeedback.lightImpact();
-          context.read<GameBloc>().add(RevealCell(row: row, col: col));
+      onPointerDown: (event) {
+        _activePointers++;
+        if (_activePointers > 1 ||
+            state.board == null ||
+            state.targetingPowerUp != null) {
+          _cancelHoldTimer();
           return;
         }
+        _holdTriggered = false;
+        _holdPointerId = event.pointer;
+        _holdStartPos = event.localPosition;
+        _holdTimer?.cancel();
+        _holdTimer = Timer(
+          Duration(milliseconds: FlagModeService.instance.longPressMs),
+          () {
+            if (!mounted ||
+                _isPanning ||
+                _activePointers != 1 ||
+                state.board == null) {
+              return;
+            }
+            final (row, col) = _screenToCell(_holdStartPos);
+            if (!GameEngine.isInBounds(state.board!, row, col)) return;
+            final cell = _getCellAt(state.board!, row, col);
+            if (cell != null &&
+                (cell.state == CellState.revealed ||
+                    cell.state == CellState.detonated)) {
+              return;
+            }
+            _holdTriggered = true;
+            HapticFeedback.mediumImpact();
+            context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
+          },
+        );
+      },
+      onPointerMove: (event) {
+        if (event.pointer == _holdPointerId &&
+            (event.localPosition - _holdStartPos).distance > 12.0) {
+          _cancelHoldTimer();
+        }
+      },
+      onPointerUp: (event) {
+        _activePointers = (_activePointers - 1).clamp(0, 10);
+        if (event.pointer == _holdPointerId) {
+          _cancelHoldTimer();
+        }
+      },
+      onPointerCancel: (event) {
+        _activePointers = (_activePointers - 1).clamp(0, 10);
+        if (event.pointer == _holdPointerId) {
+          _cancelHoldTimer();
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapUp: (details) {
+          if (_holdTriggered) {
+            _holdTriggered = false;
+            return;
+          }
+          if (state.board == null || _isPanning) return;
 
-        // Chord reveal works in both modes
-        if (cell != null &&
-            cell.state == CellState.revealed &&
-            cell.adjacentMines > 0) {
-          HapticFeedback.lightImpact();
-          // Check if chord can execute: count flags vs number
-          int flagCount = 0;
-          final neighbors = <(int, int)>{};
-          for (int dr = -1; dr <= 1; dr++) {
-            for (int dc = -1; dc <= 1; dc++) {
-              if (dr == 0 && dc == 0) continue;
-              final nr = row + dr;
-              final nc = col + dc;
-              if (!GameEngine.isInBounds(state.board!, nr, nc)) continue;
-              final neighbor = _getCellAt(state.board!, nr, nc);
-              if (neighbor == null) continue;
-              if (neighbor.state == CellState.flagged ||
-                  neighbor.state == CellState.detonated) {
-                flagCount++;
-              } else if (neighbor.state == CellState.unrevealed) {
-                neighbors.add((nr, nc));
+          final (row, col) = _screenToCell(details.localPosition);
+
+          // Skip taps outside finite board bounds
+          if (!GameEngine.isInBounds(state.board!, row, col)) return;
+
+          final cell = _getCellAt(state.board!, row, col);
+
+          // When a boost is targeting, always use it regardless of flag mode
+          if (state.targetingPowerUp != null) {
+            HapticFeedback.lightImpact();
+            context.read<GameBloc>().add(RevealCell(row: row, col: col));
+            return;
+          }
+
+          // Chord reveal works in both modes
+          if (cell != null &&
+              cell.state == CellState.revealed &&
+              cell.adjacentMines > 0) {
+            HapticFeedback.lightImpact();
+            // Check if chord can execute: count flags vs number
+            int flagCount = 0;
+            final neighbors = <(int, int)>{};
+            for (int dr = -1; dr <= 1; dr++) {
+              for (int dc = -1; dc <= 1; dc++) {
+                if (dr == 0 && dc == 0) continue;
+                final nr = row + dr;
+                final nc = col + dc;
+                if (!GameEngine.isInBounds(state.board!, nr, nc)) continue;
+                final neighbor = _getCellAt(state.board!, nr, nc);
+                if (neighbor == null) continue;
+                if (neighbor.state == CellState.flagged ||
+                    neighbor.state == CellState.detonated) {
+                  flagCount++;
+                } else if (neighbor.state == CellState.unrevealed) {
+                  neighbors.add((nr, nc));
+                }
               }
             }
+            // Only highlight when chord can't execute
+            if (flagCount != cell.adjacentMines && neighbors.isNotEmpty) {
+              _showHighlight(neighbors);
+            }
+            context.read<GameBloc>().add(ChordReveal(row: row, col: col));
+            return;
           }
-          // Only highlight when chord can't execute
-          if (flagCount != cell.adjacentMines && neighbors.isNotEmpty) {
-            _showHighlight(neighbors);
-          }
-          context.read<GameBloc>().add(ChordReveal(row: row, col: col));
-          return;
-        }
 
-        if (FlagModeService.instance.isFlagMode) {
-          // Flag mode: tap toggles flag
-          HapticFeedback.mediumImpact();
-          context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
-        } else {
-          // Reveal mode: tap reveals
-          HapticFeedback.lightImpact();
-          context.read<GameBloc>().add(RevealCell(row: row, col: col));
-        }
-      },
-      onLongPressStart: (details) {
-        if (state.board == null) return;
-        final (row, col) = _screenToCell(details.localPosition);
-        if (!GameEngine.isInBounds(state.board!, row, col)) return;
-        HapticFeedback.mediumImpact();
-        context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
-      },
-      child: SizedBox(
-        width: constraints.maxWidth,
-        height: constraints.maxHeight,
+          if (FlagModeService.instance.isFlagMode) {
+            // Flag mode: tap toggles flag
+            HapticFeedback.mediumImpact();
+            context.read<GameBloc>().add(ToggleFlag(row: row, col: col));
+          } else {
+            // Reveal mode: tap reveals
+            HapticFeedback.lightImpact();
+            context.read<GameBloc>().add(RevealCell(row: row, col: col));
+          }
+        },
+        child: SizedBox(
+          width: constraints.maxWidth,
+          height: constraints.maxHeight,
+        ),
       ),
     );
   }

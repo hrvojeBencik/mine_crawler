@@ -11,6 +11,7 @@ import '../../../../core/constants/store_links.dart';
 import '../../../../core/extensions/context_extensions.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/analytics_service.dart';
+import '../../../../core/services/flag_mode_service.dart';
 import '../../../../core/services/more_games_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/rate_app_service.dart';
@@ -113,6 +114,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: v.toString(),
               );
             },
+          ),
+          ListTile(
+            leading: const Icon(Icons.flag_rounded),
+            title: const Text('Hold to Flag Speed'),
+            subtitle: Text(FlagModeService.instance.longPressLabel),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+            onTap: _pickHoldToFlagSpeed,
           ),
 
           const Divider(height: 32),
@@ -366,6 +374,61 @@ class _SettingsPageState extends State<SettingsPage> {
     final m = time.minute.toString().padLeft(2, '0');
     final period = time.period == DayPeriod.am ? 'AM' : 'PM';
     return '$h:$m $period';
+  }
+
+  Future<void> _pickHoldToFlagSpeed() async {
+    final current = FlagModeService.instance.longPressMs;
+    final options = [
+      (FlagModeService.fastHoldMs, 'Fast (200ms)', 'Snappy flagging for quick players'),
+      (FlagModeService.normalHoldMs, 'Normal (260ms)', 'Balanced — recommended default'),
+      (FlagModeService.slowHoldMs, 'Slow (420ms)', 'Extra safety against accidental flags'),
+    ];
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  'Hold to Flag Speed',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final (ms, title, subtitle) in options)
+                ListTile(
+                  leading: Icon(
+                    current == ms
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: current == ms ? AppColors.primary : null,
+                  ),
+                  title: Text(title),
+                  subtitle: Text(subtitle),
+                  onTap: () => Navigator.of(ctx).pop(ms),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      await FlagModeService.instance.setLongPressMs(picked);
+      _analytics.logSettingChanged(
+        setting: 'hold_to_flag_ms',
+        value: picked.toString(),
+      );
+      setState(() {});
+    }
   }
 
   Future<void> _pickReminderTime() async {
