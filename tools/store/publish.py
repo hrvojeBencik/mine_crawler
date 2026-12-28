@@ -46,17 +46,22 @@ def ok(result, what):
     return result
 
 
-def appstore(version, dry):
+def appstore(version, dry, manual=False):
     versions = ok(asc.get("/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=20" % APP_ID), "versions")["data"]
     mine = [v for v in versions if v["attributes"]["versionString"] == version]
+    release_type = "MANUAL" if manual else "AFTER_APPROVAL"
     if mine:
         vid = mine[0]["id"]
         print("version", version, "exists:", mine[0]["attributes"]["appStoreState"])
+        if manual:
+            ok(asc.call("PATCH", "/v1/appStoreVersions/" + vid, {"data": {
+                "type": "appStoreVersions", "id": vid,
+                "attributes": {"releaseType": "MANUAL"}}}), "set manual release")
     else:
         vid = ok(asc.call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions",
-            "attributes": {"platform": "IOS", "versionString": version, "releaseType": "AFTER_APPROVAL"},
+            "attributes": {"platform": "IOS", "versionString": version, "releaseType": release_type},
             "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}}), "create version")["data"]["id"]
-        print("created version", version)
+        print("created version", version, "(%s)" % release_type)
     existing = {x["attributes"]["locale"]: x["id"] for x in ok(asc.get(
         "/v1/appStoreVersions/%s/appStoreVersionLocalizations?limit=200" % vid), "localizations")["data"]}
     infos = ok(asc.get("/v1/apps/%s/appInfos" % APP_ID), "appInfos")["data"]
@@ -132,7 +137,7 @@ def play_listings(dry):
     print("Play commit:", ok(play.call("POST", "/edits/%s:commit" % edit), "commit"))
 
 
-def play_release(aab, version, dry):
+def play_release(aab, version, dry, manual=False):
     edit = ok(play.call("POST", "/edits", {}), "edit")["id"]
     bundle = ok(play.upload_resumable("/edits/%s/bundles" % edit, aab), "upload bundle")
     code = bundle["versionCode"]
@@ -143,8 +148,9 @@ def play_release(aab, version, dry):
             "shortDescription": d["short"], "fullDescription": d.get("play_description") or d["description"]}), "listing " + d["play"])
         notes.append({"language": d["play"], "text": d["whats_new"]})
         print("  listing", d["play"])
+    status = "draft" if manual else "completed"
     ok(play.call("PUT", "/edits/%s/tracks/production" % edit, {"track": "production", "releases": [{
-        "name": "%d (%s)" % (code, version), "versionCodes": [str(code)], "status": "completed", "releaseNotes": notes}]}), "track")
+        "name": "%d (%s)" % (code, version), "versionCodes": [str(code)], "status": status, "releaseNotes": notes}]}), "track")
     if dry:
         print("dry run:", play.call("POST", "/edits/%s:validate" % edit))
         play.call("DELETE", "/edits/" + edit)
@@ -153,13 +159,14 @@ def play_release(aab, version, dry):
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--dry-run"]
+    args = [a for a in sys.argv[1:] if a not in ("--dry-run", "--manual")]
     dry = "--dry-run" in sys.argv
+    manual = "--manual" in sys.argv
     if not check() or not args or args[0] == "check":
         sys.exit(0 if args and args[0] == "check" and check() else 1)
     if args[0] == "appstore":
-        appstore(args[1], dry)
+        appstore(args[1], dry, manual=manual)
     elif args[0] == "play-listings":
         play_listings(dry)
     elif args[0] == "play":
-        play_release(args[1], args[2], dry)
+        play_release(args[1], args[2], dry, manual=manual)
