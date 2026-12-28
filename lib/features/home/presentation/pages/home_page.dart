@@ -12,6 +12,7 @@ import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/animated_button.dart';
 import '../../../../core/widgets/glass_card.dart';
+import '../../../coins/data/datasources/coins_local_datasource.dart';
 import '../../../daily_challenge/data/datasources/daily_challenge_local_datasource.dart';
 import '../../../daily_challenge/data/datasources/weekly_challenge_local_datasource.dart';
 import '../../../daily_challenge/domain/daily_challenge_pool.dart';
@@ -38,6 +39,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   GameStats _stats = const GameStats();
+  int _coinBalance = 0;
   bool _hasSavedGame = false;
   bool _savedGameIsHardcore = false;
   bool _dailyCompleted = false;
@@ -104,8 +106,10 @@ class _HomePageState extends State<HomePage>
       final saveSource = getIt<GameSaveDataSource>();
       final dailySource = getIt<DailyChallengeLocalDataSource>();
       final weeklySource = getIt<WeeklyChallengeLocalDataSource>();
+      final coinsSource = getIt<CoinsLocalDataSource>();
       setState(() {
         _stats = statsSource.getStats();
+        _coinBalance = coinsSource.getBalance();
         _hasSavedGame = saveSource.hasSavedGame();
         _savedGameIsHardcore =
             _hasSavedGame && saveSource.isSavedGameHardcore();
@@ -195,23 +199,23 @@ class _HomePageState extends State<HomePage>
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
-              const SizedBox(height: 32),
+              const SizedBox(height: 12),
+              _buildTopBar(),
+              const SizedBox(height: 14),
               _buildHero(),
-              const SizedBox(height: 36),
+              const SizedBox(height: 24),
               if (_hasSavedGame) ...[
                 _buildContinueButton(),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 _buildNewRunButton(),
                 const SizedBox(height: 10),
-                _buildClassicModeButton(),
-                const SizedBox(height: 10),
-                _buildHardcoreModeButton(),
+                _buildSecondaryModesRow(),
               ] else ...[
                 _buildPlayButton(),
                 const SizedBox(height: 10),
-                _buildHardcoreModeButton(),
+                _buildSecondaryModesRow(),
               ],
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
               _buildStreakWarningBanner(),
               _buildDailyChallengeCard(),
               const SizedBox(height: 14),
@@ -263,29 +267,108 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  Widget _buildTopBar() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        GestureDetector(
+          onTap: () async {
+            await context.router.push(const UpgradesRoute());
+            if (mounted) _loadData();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFD700).withAlpha(24),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFFFD700).withAlpha(70)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.monetization_on_rounded,
+                  color: Color(0xFFFFD700),
+                  size: 16,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _coinBalance.toString().replaceAllMapped(
+                    RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+                    (m) => '${m[1]},',
+                  ),
+                  style: const TextStyle(
+                    color: Color(0xFFFFD700),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        BlocBuilder<SubscriptionBloc, SubscriptionState>(
+          builder: (context, subState) {
+            final isPremium = subState.maybeWhen(
+              loaded: (status, _) => status.isPremium,
+              orElse: () => false,
+            );
+            return GestureDetector(
+              onTap: () => context.router.push(const PaywallRoute()),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: (isPremium ? AppColors.primary : const Color(0xFFFFD700))
+                      .withAlpha(24),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: (isPremium ? AppColors.primary : const Color(0xFFFFD700))
+                        .withAlpha(80),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.workspace_premium_rounded,
+                      color: isPremium ? AppColors.primary : const Color(0xFFFFD700),
+                      size: 15,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      isPremium ? 'PRO' : 'GO PRO',
+                      style: TextStyle(
+                        color: isPremium ? AppColors.primary : const Color(0xFFFFD700),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   Widget _buildHero() {
     return AnimatedBuilder(
       animation: _pulseAnimation,
       builder: (context, _) {
-        final glowRadius = 20.0 + _pulseAnimation.value * 16.0;
-        final glowAlpha = (40 + (_pulseAnimation.value * 30)).toInt();
+        final glowRadius = 18.0 + _pulseAnimation.value * 14.0;
+        final glowAlpha = (45 + (_pulseAnimation.value * 35)).toInt();
 
         return Column(
           children: [
-            // Glowing bug icon
+            // 3D App Icon with emerald glow
             Container(
-              width: 80,
-              height: 80,
+              width: 82,
+              height: 82,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.primary.withAlpha(50),
-                    AppColors.primary.withAlpha(10),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.3, 0.7, 1.0],
-                ),
+                borderRadius: BorderRadius.circular(22),
                 boxShadow: [
                   BoxShadow(
                     color: AppColors.primary.withAlpha(glowAlpha),
@@ -294,27 +377,17 @@ class _HomePageState extends State<HomePage>
                   ),
                 ],
               ),
-              child: Center(
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.primary.withAlpha(25),
-                    border: Border.all(
-                      color: AppColors.primary.withAlpha(80),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.bug_report_rounded,
-                    color: AppColors.primary,
-                    size: 28,
-                  ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: Image.asset(
+                  'assets/icon/logo.png',
+                  width: 82,
+                  height: 82,
+                  fit: BoxFit.cover,
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             // Title
             Text(
               'MINE CRAWLER',
@@ -325,7 +398,7 @@ class _HomePageState extends State<HomePage>
                 fontSize: 24,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               'How deep can you crawl?',
               style: context.textTheme.bodyMedium?.copyWith(
@@ -431,73 +504,126 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildPlayButton() {
-    return Column(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: AnimatedButton(
-            onPressed: () => _startGame(),
-            borderRadius: 16,
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.play_arrow_rounded,
-                  color: AppColors.textPrimary,
-                  size: 30,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'NEW RUN',
-                  style: context.textTheme.titleLarge?.copyWith(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 2,
-                  ),
-                ),
-              ],
+    return SizedBox(
+      width: double.infinity,
+      child: AnimatedButton(
+        onPressed: () => _startGame(),
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.play_arrow_rounded,
+              color: AppColors.textPrimary,
+              size: 30,
             ),
-          ),
+            const SizedBox(width: 8),
+            Text(
+              'NEW RUN',
+              style: context.textTheme.titleLarge?.copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
+      ),
+    );
+  }
+
+  Widget _buildSecondaryModesRow() {
+    return Row(
+      children: [
+        Expanded(
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withAlpha(40)),
-              color: AppColors.surface.withAlpha(120),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withAlpha(38)),
+              color: AppColors.surface.withAlpha(150),
             ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(14),
                 onTap: _showClassicSizeDialog,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         Icons.grid_on_rounded,
-                        size: 20,
-                        color: Colors.white.withAlpha(180),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Classic Mode',
-                        style: TextStyle(
-                          color: Colors.white.withAlpha(180),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
+                        size: 18,
+                        color: Colors.white.withAlpha(200),
                       ),
                       const SizedBox(width: 6),
+                      Text(
+                        'Classic',
+                        style: TextStyle(
+                          color: Colors.white.withAlpha(210),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF8B0000), Color(0xFFB71C1C)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFD32F2F).withAlpha(55),
+                  blurRadius: 10,
+                  spreadRadius: -2,
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () async {
+                  if (_hasSavedGame) {
+                    try {
+                      await getIt<GameSaveDataSource>().deleteSave();
+                    } catch (_) {}
+                  }
+                  if (mounted) {
+                    await context.router.push(GameRoute(isHardcoreMode: true));
+                    _loadData();
+                  }
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 13),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
                       Icon(
-                        Icons.expand_more_rounded,
+                        Icons.local_fire_department_rounded,
                         size: 18,
-                        color: Colors.white.withAlpha(120),
+                        color: Color(0xFFFF8A80),
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'HARDCORE',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          letterSpacing: 1.0,
+                        ),
                       ),
                     ],
                   ),
@@ -583,54 +709,6 @@ class _HomePageState extends State<HomePage>
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildClassicModeButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withAlpha(40)),
-          color: AppColors.surface.withAlpha(120),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _showClassicSizeDialog,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.grid_on_rounded,
-                    size: 20,
-                    color: Colors.white.withAlpha(180),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Classic Mode',
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(180),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    Icons.expand_more_rounded,
-                    size: 18,
-                    color: Colors.white.withAlpha(120),
                   ),
                 ],
               ),
@@ -798,86 +876,6 @@ class _HomePageState extends State<HomePage>
               size: 20,
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHardcoreModeButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF8B0000), Color(0xFFB71C1C)],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFD32F2F).withAlpha(60),
-              blurRadius: 12,
-              spreadRadius: -2,
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () async {
-              if (_hasSavedGame) {
-                try {
-                  await getIt<GameSaveDataSource>().deleteSave();
-                } catch (_) {}
-              }
-              if (mounted) {
-                await context.router.push(GameRoute(isHardcoreMode: true));
-                _loadData();
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.local_fire_department_rounded,
-                    size: 22,
-                    color: Color(0xFFFF8A80),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'HARDCORE',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withAlpha(20),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '1 HP \u00b7 No loot',
-                      style: TextStyle(
-                        color: Color(0xFFFFCDD2),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

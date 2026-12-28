@@ -1,4 +1,4 @@
-import 'dart:ui' as ui;
+import 'dart:math' show pi, sin;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
@@ -93,20 +93,28 @@ class _GamePageBody extends StatefulWidget {
 }
 
 class _GamePageBodyState extends State<_GamePageBody>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool _isFlagMode = false;
   final List<_ToastEntry> _activeToasts = [];
   int _toastIdCounter = 0;
+  final List<_ScoreBurst> _scoreBursts = [];
+  int _scoreBurstCounter = 0;
+  late final AnimationController _shakeController;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     FlagModeService.instance.setMode(InteractionMode.reveal);
+    _shakeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
   }
 
   @override
   void dispose() {
+    _shakeController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -170,10 +178,53 @@ class _GamePageBodyState extends State<_GamePageBody>
               context.read<GameBloc>().add(const ClearPendingToast());
             },
           ),
+          // Micro screen-shake on mine detonation
+          BlocListener<GameBloc, GameState>(
+            listenWhen: (prev, curr) =>
+                !prev.showMineHitOverlay && curr.showMineHitOverlay,
+            listener: (context, _) {
+              _shakeController.forward(from: 0);
+            },
+          ),
+          // Floating +score burst on big reveals / cascades
+          BlocListener<GameBloc, GameState>(
+            listenWhen: (prev, curr) =>
+                curr.player.score - prev.player.score >= 60 &&
+                curr.status == GameStatus.playing,
+            listener: (context, state) {
+              final id = _scoreBurstCounter++;
+              final streak = state.player.streak;
+              final label = streak >= 5 && streak % 5 == 0
+                  ? 'STREAK ×$streak!'
+                  : '+${state.player.score}';
+              // Keep max 3 concurrent bursts
+              setState(() {
+                if (_scoreBursts.length >= 3) _scoreBursts.removeAt(0);
+                _scoreBursts.add(
+                  _ScoreBurst(
+                    id: id,
+                    text: streak >= 5 && streak % 5 == 0
+                        ? label
+                        : 'NICE!',
+                    isStreak: streak >= 5 && streak % 5 == 0,
+                  ),
+                );
+              });
+            },
+          ),
         ],
         child: Scaffold(
           backgroundColor: AppColors.background,
-          body: Stack(
+          body: AnimatedBuilder(
+            animation: _shakeController,
+            builder: (context, child) {
+              final t = _shakeController.value;
+              final decay = 1.0 - t;
+              final dx = t == 0 ? 0.0 : sin(t * pi * 6) * 7.0 * decay;
+              final dy = t == 0 ? 0.0 : sin(t * pi * 4) * 3.5 * decay;
+              return Transform.translate(offset: Offset(dx, dy), child: child);
+            },
+            child: Stack(
             children: [
               // Game board (always present, manages its own BlocBuilder)
               const Positioned.fill(child: GameBoard()),
@@ -362,6 +413,22 @@ class _GamePageBodyState extends State<_GamePageBody>
                 ),
               ),
 
+              // Floating combo / cascade score bursts
+              ..._scoreBursts.map(
+                (burst) => _FloatingScoreBurst(
+                  key: ValueKey('burst_${burst.id}'),
+                  text: burst.text,
+                  isStreak: burst.isStreak,
+                  onComplete: () {
+                    if (mounted) {
+                      setState(
+                        () => _scoreBursts.removeWhere((b) => b.id == burst.id),
+                      );
+                    }
+                  },
+                ),
+              ),
+
               // Quick loot toasts (for previously seen loot types)
               ..._activeToasts.map(
                 (entry) => LootToast(
@@ -376,6 +443,107 @@ class _GamePageBodyState extends State<_GamePageBody>
                 ),
               ),
             ],
+          ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScoreBurst {
+  final int id;
+  final String text;
+  final bool isStreak;
+
+  const _ScoreBurst({
+    required this.id,
+    required this.text,
+    required this.isStreak,
+  });
+}
+
+class _FloatingScoreBurst extends StatefulWidget {
+  final String text;
+  final bool isStreak;
+  final VoidCallback onComplete;
+
+  const _FloatingScoreBurst({
+    super.key,
+    required this.text,
+    required this.isStreak,
+    required this.onComplete,
+  });
+
+  @override
+  State<_FloatingScoreBurst> createState() => _FloatingScoreBurstState();
+}
+
+class _FloatingScoreBurstState extends State<_FloatingScoreBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _opacity;
+  late final Animation<double> _dy;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _opacity = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 20),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 40),
+    ]).animate(_ctrl);
+    _dy = Tween(begin: 0.0, end: -48.0).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic),
+    );
+    _ctrl.forward().whenComplete(widget.onComplete);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.isStreak ? AppColors.warning : AppColors.primaryLight;
+    return Positioned(
+      top: MediaQuery.paddingOf(context).top + 96,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, child) => Opacity(
+            opacity: _opacity.value,
+            child: Transform.translate(
+              offset: Offset(0, _dy.value),
+              child: child,
+            ),
+          ),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: color.withValues(alpha: 0.5)),
+              ),
+              child: Text(
+                widget.text,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -409,24 +577,34 @@ class _InteractionModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onToggle,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              color: AppColors.surface.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isFlagMode
-                    ? AppColors.error.withValues(alpha: 0.3)
-                    : AppColors.primary.withValues(alpha: 0.2),
-                width: 1,
-              ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.surface.withValues(alpha: 0.92),
+              AppColors.background.withValues(alpha: 0.96),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isFlagMode
+                ? AppColors.error.withValues(alpha: 0.4)
+                : AppColors.primary.withValues(alpha: 0.3),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
             ),
-            child: Row(
+          ],
+        ),
+        child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Reveal side
@@ -538,9 +716,7 @@ class _InteractionModeToggle extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
+      );
   }
 }
 

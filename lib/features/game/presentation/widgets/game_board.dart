@@ -908,9 +908,47 @@ class _BoardPainter extends CustomPainter {
     canvas.save();
     canvas.translate(x, y);
     paint.shader = unrevealedHighlightShader;
-    canvas.drawRRect(rrect.shift(Offset(-x, -y)), paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, rect.width, rect.height),
+        const Radius.circular(4),
+      ),
+      paint,
+    );
     paint.shader = null;
     canvas.restore();
+
+    // Crisp 3D stone bevel edges (top/left highlight + bottom/right shadow)
+    if (drawBorders) {
+      final bevelHighlight = Paint()
+        ..color = _white25
+        ..strokeWidth = 1.25
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(x + 3, y + 1),
+        Offset(x + rect.width - 3, y + 1),
+        bevelHighlight,
+      );
+      canvas.drawLine(
+        Offset(x + 1, y + 3),
+        Offset(x + 1, y + rect.height - 3),
+        bevelHighlight,
+      );
+      final bevelShadow = Paint()
+        ..color = _black30
+        ..strokeWidth = 1.25
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(x + 3, y + rect.height - 1),
+        Offset(x + rect.width - 3, y + rect.height - 1),
+        bevelShadow,
+      );
+      canvas.drawLine(
+        Offset(x + rect.width - 1, y + 3),
+        Offset(x + rect.width - 1, y + rect.height - 3),
+        bevelShadow,
+      );
+    }
 
     // Crosshatch texture pattern — skip when zoomed out
     if (drawTextures) {
